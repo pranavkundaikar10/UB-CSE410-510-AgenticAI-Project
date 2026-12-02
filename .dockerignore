@@ -1,0 +1,29 @@
+# Secrets: passed at run time with --env-file, never copied into the image
+.env
+.env.*
+!.env.example
+*~
+[#]*#
+
+# Local environments, caches and build metadata
+.venv/
+venv/
+.checkpoint-verify/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Runtime output (mounted from the host instead)
+logs/
+output/
+*.db
+
+# Repository and course material not needed to run the agent
+.git/
+.gitattributes
+reference information/
+Week12_Checkpoint_Checkoff_Rubric.html/
+.DS_Store
