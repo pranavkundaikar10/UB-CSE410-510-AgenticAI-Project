@@ -11,9 +11,9 @@ from pydantic import TypeAdapter, ValidationError
 from triage.config import (
     MAX_LOG_RESULTS,
     MAX_MESSAGE_CHARS,
-    MAX_MODEL_TURNS,
-    MAX_TOOL_CALLS,
+    AgentBudget,
     Settings,
+    get_budget,
     require_llm_settings,
 )
 from triage.errors import ConfigError, SchemaError, TransientLLMError
@@ -194,8 +194,22 @@ _EXAMPLE_FINAL_REPORT = {
 }
 
 
-def build_system_prompt() -> str:
+def _budget_rule(budget: AgentBudget) -> str:
+    """Rule 9. v1 keeps its original wording; v2 states the schedule that code enforces."""
+    if not budget.enforce_schedule:
+        return f"""9. Budgets: at most {budget.max_model_turns} model turns and {budget.max_tool_calls} tool calls. Have a log, a
+   metric and a runbook by model turn 4 and submit the report by turn 5, so one repair turn
+   remains. A repair turn cannot call tools."""
+    return f"""9. Budgets: at most {budget.max_model_turns} model turns and {budget.max_tool_calls} tool calls, one tool call per turn.
+   Tools are available only through model turn {budget.tool_turns}. Submit the final_report by turn
+   {budget.tool_turns + 1} at the latest; submit earlier once you have a log, a metric and a runbook.
+   Turn {budget.max_model_turns} is reserved for one repair, and a repair turn cannot call tools. After each
+   tool result you will see how much of the budget is used."""
+
+
+def build_system_prompt(budget: AgentBudget | None = None) -> str:
     """System prompt: role, topology, families, tools, action format and rules."""
+    budget = budget or get_budget()
     families = "\n".join(f"- {name}: {line}" for name, line in FAMILY_LINES.items())
     tools = "\n\n".join(
         f"### {t['name']}\n{t['description']}\nArguments JSON schema:\n"
@@ -246,9 +260,7 @@ or, when done, a final report (placeholders in <> must be replaced):
 8. If the evidence fits no family or cannot separate them, answer status "inconclusive" with
    family "none" and confidence <= 0.5, and say what evidence is missing or conflicting.
    You may only submit status "diagnosed" or "inconclusive".
-9. Budgets: at most {MAX_MODEL_TURNS} model turns and {MAX_TOOL_CALLS} tool calls. Have a log, a
-   metric and a runbook by model turn 4 and submit the report by turn 5, so one repair turn
-   remains. A repair turn cannot call tools.
+{_budget_rule(budget)}
 """
 
 

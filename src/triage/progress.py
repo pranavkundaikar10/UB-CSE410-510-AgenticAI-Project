@@ -41,8 +41,10 @@ def start_line(incident_id: str, mode: str, model: str | None) -> str:
 def format_progress(record: dict[str, Any]) -> str | None:
     """Return the progress line for one cleaned trace record, or None to stay quiet."""
     event, outcome = record["event"], record["outcome"]
-    model_n = f"{record['model_attempts']}/{MAX_MODEL_TURNS}"
-    tool_n = f"{record['tool_attempts']}/{MAX_TOOL_CALLS}"
+    model_max = record.get("model_max", MAX_MODEL_TURNS)
+    tool_max = record.get("tool_max", MAX_TOOL_CALLS)
+    model_n = f"{record['model_attempts']}/{model_max}"
+    tool_n = f"{record['tool_attempts']}/{tool_max}"
     # The start line is emitted by graph.investigate once the model name is known.
     if event == "model":
         if outcome == "completed":
@@ -55,7 +57,7 @@ def format_progress(record: dict[str, Any]) -> str | None:
     if event == "guard":
         if outcome == "allowed":
             # The guard runs before the attempt is counted, so number the call about to start.
-            upcoming = f"{record['tool_attempts'] + 1}/{MAX_TOOL_CALLS}"
+            upcoming = f"{record['tool_attempts'] + 1}/{tool_max}"
             return f"[tool {upcoming}] {record.get('tool')} {_key_args(record.get('args'))}"
         if outcome == "invalid_arguments":
             return f"[tool {tool_n}] refused: invalid arguments"
@@ -64,6 +66,8 @@ def format_progress(record: dict[str, Any]) -> str | None:
         if outcome in ("ok", "error"):
             return (f"[tool {tool_n}] {outcome}, {record.get('evidence_count', 0)} evidence, "
                     f"{_seconds(record)}")
+        if outcome == "unavailable":
+            return f"[tool {tool_n}] {record.get('source')} source unavailable (disabled for this run)"
         return f"[tool {tool_n}] {outcome.replace('_', ' ')}"
     if event == "validate":
         if outcome == "valid":
@@ -71,6 +75,10 @@ def format_progress(record: dict[str, Any]) -> str | None:
         return "[validate] invalid: " + "; ".join(record.get("errors") or [])
     if event == "repair":
         return "[repair] requested; one model turn, no tools"
+    if event == "schedule":
+        return f"[model {model_n}] tools closed; report due now"
+    if event == "refusal":
+        return f"[refused] rule={record.get('rule')} handoff={record.get('handoff')}; no model call"
     if event == "terminal":
         return (f"[done] status={outcome} model={model_n} tools={tool_n} "
                 f"{record['elapsed_ms'] / 1000:.1f}s total")

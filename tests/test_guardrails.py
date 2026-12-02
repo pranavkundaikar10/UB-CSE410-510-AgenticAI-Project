@@ -200,3 +200,4 @@ def test_wrap_cannot_be_closed_by_content() -> None:
 def test_wrap_renders_errors() -> None:
     text = wrap_untrusted(ToolResult(tool="query_metrics", ok=False, error="no samples"))
     assert 'ok="false"' in text and '"error": "no samples"' in text
+

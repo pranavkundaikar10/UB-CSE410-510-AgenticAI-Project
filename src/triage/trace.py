@@ -11,6 +11,7 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
+from triage.config import MAX_MODEL_TURNS, MAX_TOOL_CALLS
 from triage.progress import format_progress
 
 
@@ -47,8 +48,11 @@ class TraceWriter:
                       event=event, outcome=outcome,
                       model_attempts=state.get("model_turns", 0),
                       tool_attempts=state.get("tool_calls", 0),
-                      model_remaining=6 - state.get("model_turns", 0),
-                      tool_remaining=7 - state.get("tool_calls", 0), **details)
+                      model_max=state.get("max_model_turns", MAX_MODEL_TURNS),
+                      tool_max=state.get("max_tool_calls", MAX_TOOL_CALLS),
+                      model_remaining=state.get("max_model_turns", MAX_MODEL_TURNS) - state.get("model_turns", 0),
+                      tool_remaining=state.get("max_tool_calls", MAX_TOOL_CALLS) - state.get("tool_calls", 0),
+                      **details)
         record = self.clean(record)
         self.stream.write(json.dumps(record, ensure_ascii=False) + "\n")
         self.stream.flush()

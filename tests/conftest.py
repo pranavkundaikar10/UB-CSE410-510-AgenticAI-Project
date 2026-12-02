@@ -50,6 +50,13 @@ def build_state(incident_id: str, ledger: dict[str, Evidence] | None = None,
     return state
 
 
+@pytest.fixture(autouse=True)
+def agent_v1_by_default(monkeypatch):
+    """Existing tests check v1 mechanics (6 turns, 7 tools), which stay runnable.
+    v2 tests opt in with agent_version="v2" (tests/test_agent_v2.py)."""
+    monkeypatch.setenv("TRIAGE_AGENT_VERSION", "v1")
+
+
 @pytest.fixture
 def make_state() -> Callable[..., RunState]:
     return build_state

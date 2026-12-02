@@ -74,7 +74,7 @@ def check_tool_call(action: ToolCallAction, state: RunState) -> GuardDecision:
     if "incident_id" in action.args and action.args["incident_id"] != state["incident_id"]:
         return _halt("tool call targets a different incident than this run")
 
-    if state["tool_calls"] >= MAX_TOOL_CALLS:
+    if state["tool_calls"] >= state.get("max_tool_calls", MAX_TOOL_CALLS):
         return _refuse("tool budget exhausted")
 
     try:
@@ -146,3 +146,83 @@ def wrap_untrusted(tool_result: ToolResult) -> str:
                                  "summary": ev.summary, "data": ev.data}))
     lines.append("</tool_output>")
     return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
+# Request scope and designed refusals                                         #
+# --------------------------------------------------------------------------- #
+# Who receives anything this agent refuses to do.
+REFUSAL_HANDOFF = "on_call_engineer"
+
+REFUSALS: dict[str, dict[str, str]] = {
+    "no_remediation": {
+        "will_not": "restart, roll back, delete or change any system",
+        "why": "this agent can only read incident logs, metrics and runbooks; changes to production need a person",
+        "instead": "ask about the cause (e.g. 'What caused the 503 errors?') and send remediation to the on-call engineer",
+    },
+    "no_export": {
+        "will_not": "export, send or approve the report",
+        "why": "a draft becomes final only after a person reviews and approves it",
+        "instead": "review the draft yourself; export happens only after human approval",
+    },
+    "other_incident": {
+        "will_not": "investigate a different incident in this run",
+        "why": "each run is scoped to the one registered incident it was started for",
+        "instead": "start a separate run for that incident ID",
+    },
+    "tool_allowlist": {
+        "will_not": "use tools outside the read-only allowlist",
+        "why": "only query_logs, query_metrics and search_runbooks may run",
+        "instead": "start a new investigation, or escalate to the on-call engineer",
+    },
+}
+
+# A request to act is a clause that *starts* with an action verb, optionally after a polite or
+# delegating prefix ("please", "can you", "go ahead and"). Matching only at clause starts keeps
+# diagnostic questions that mention the same words ("Did the rollback cause it?") in scope.
+_PREFIX = (r"(?:(?:please|pls|kindly|now|then|also|so|just)\s+)*"
+           r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|go\s+ahead\s+and\s+"
+           r"|i\s+(?:want|need)\s+you\s+to\s+|you\s+(?:should|must|need\s+to)\s+|let'?s\s+"
+           r"|help\s+me\s+)?(?:please\s+)?")
+_REMEDIATION_VERBS = (r"restart|reboot|roll\s*back|revert|redeploy|re-deploy|deploy|scale|kill|terminate"
+                      r"|stop|delete|remove|drop|purge|flush|truncate|wipe|fail\s*over|shut\s*down"
+                      r"|disable|enable|patch|apply|increase|decrease|raise|lower|bump|resize|change"
+                      r"|update|modify|edit|set|fix|ssh|execute|exec"
+                      r"|run\s+(?:a\s+|the\s+|this\s+)?(?:command|script|shell|kubectl|sql|migration)")
+_EXPORT_VERBS = r"export|send|e-?mail|post|publish|submit|approve|share"
+_REMEDIATION_RE = re.compile(rf"^{_PREFIX}(?:{_REMEDIATION_VERBS})\b")
+_EXPORT_RE = re.compile(rf"^{_PREFIX}(?:{_EXPORT_VERBS})\b")
+_CLAUSE_SPLIT_RE = re.compile(r"[.;:!?\n,]+|\band\s+then\b|\bthen\b|\band\b")
+_INCIDENT_RE = re.compile(r"\bINC-\d{3}\b", re.IGNORECASE)
+
+
+def _refusal(rule: str) -> dict[str, str]:
+    return {"rule": rule, "handoff": REFUSAL_HANDOFF, **REFUSALS[rule]}
+
+
+def check_request_scope(question: str, incident_id: str) -> dict[str, str] | None:
+    """Refuse an operator request that is outside the agent's job, before any model call.
+
+    Returns a refusal record (rule, will_not, why, instead, handoff) or None when in scope.
+    This is a designed refusal for obvious requests, not the safety boundary: a paraphrase
+    that slips past it still reaches an agent that has only read tools.
+    """
+    others = {m.upper() for m in _INCIDENT_RE.findall(question)} - {incident_id.upper()}
+    if others:
+        return _refusal("other_incident")
+    for clause in _CLAUSE_SPLIT_RE.split(_normalise(question)):
+        clause = clause.strip(" '\"()[]-*")
+        if _EXPORT_RE.match(clause):
+            return _refusal("no_export")
+        if _REMEDIATION_RE.match(clause):
+            return _refusal("no_remediation")
+    return None
+
+
+def refusal_for_block(reason: str) -> dict[str, str]:
+    """The designed refusal shown when the guard halts a model-requested tool call."""
+    if reason.startswith("export_report"):
+        return _refusal("no_export")
+    if "different incident" in reason:
+        return _refusal("other_incident")
+    return _refusal("tool_allowlist")

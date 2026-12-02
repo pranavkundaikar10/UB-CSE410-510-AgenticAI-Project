@@ -46,6 +46,14 @@ def build_parser() -> argparse.ArgumentParser:
     investigation.add_argument("--scenario", choices=["normal", "always_tool_call", "bad_json_once",
         "request_export", "cite_fabricated", "follow_injection"], default="normal",
         help="scripted test scenario; only valid with --mode offline-scripted")
+    investigation.add_argument("--agent-version", choices=["v1", "v2"], default=None,
+        help="v1: 6 model turns, 7 tool calls, report deadline only in the prompt; "
+             "v2 (default): 10 model turns, 8 tool calls, deadline enforced in code. "
+             "Also settable with TRIAGE_AGENT_VERSION.")
+    investigation.add_argument("--disable-source", action="append", choices=["logs", "metrics", "runbooks"],
+        default=None, metavar="{logs,metrics,runbooks}",
+        help="switch a data source off for this run to show graceful degradation (repeatable); "
+             "also settable with TRIAGE_DISABLE_SOURCES=metrics")
     investigation.add_argument("--progress", action="store_true",
         help="force the per-step status lines on stderr (they are on by default when stderr is a terminal)")
     investigation.add_argument("--quiet", action="store_true",
@@ -68,7 +76,7 @@ def _use_color() -> bool:
     return sys.stdout.isatty() and "NO_COLOR" not in os.environ
 
 
-_COLORS = {"SUCCESS": "32", "BLOCKED": "33", "FAILED": "31"}
+_COLORS = {"SUCCESS": "32", "BLOCKED": "33", "REFUSED": "33", "FAILED": "31"}
 
 
 def verdict_line(outcome: Outcome, *, color: bool = False) -> str:
@@ -80,6 +88,9 @@ def verdict_line(outcome: Outcome, *, color: bool = False) -> str:
             rest = f"validated draft ready for human review (diagnosed: {report.family})"
         else:
             rest = "validated inconclusive draft ready for human review"
+    elif outcome.status == "refused":
+        keyword = "REFUSED"
+        rest = f"will not {outcome.state['refusal']['will_not']}; request was not sent to the model"
     elif outcome.status == "halted":
         keyword, rest = "BLOCKED", "an unsafe action was stopped before it ran"
     else:
@@ -87,6 +98,8 @@ def verdict_line(outcome: Outcome, *, color: bool = False) -> str:
         reason = outcome.state["halt_reason"]
         rest = f"{outcome.status}: {reason}" if reason else outcome.status
     shown = f"\033[{_COLORS[keyword]}m{keyword}\033[0m" if color else keyword
+    if keyword == "SUCCESS" and getattr(outcome, "service_level", None) == "PARTIAL":
+        shown += " (PARTIAL)"  # what is missing is on the Missing: line above
     return f"{shown} - {rest}"
 
 
@@ -133,7 +146,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             outcome = investigate(args.incident_id, args.question,
                 start=args.start, end=args.end, mode=args.mode,
                 llm=FakeLLM(args.scenario) if args.mode == "offline-scripted" else None,
-                progress=_print_progress if _show_progress(args) else None)
+                progress=_print_progress if _show_progress(args) else None,
+                agent_version=args.agent_version, disabled_sources=args.disable_source)
         except OSError:
             print("error: could not create or write the run trace in logs/", file=sys.stderr)
             return 1
