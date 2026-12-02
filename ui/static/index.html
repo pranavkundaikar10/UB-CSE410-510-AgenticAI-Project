@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident Triage Agent</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%236ea8fe'/%3E%3Cpath d='M3 9h3l1.5-4 2 7 1.5-3H13' stroke='%230b0f14' stroke-width='1.6' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6"/><path d="M4 13h4l2-6 3 10 2-4h5"/></svg>
+    <div class="brand-name">Incident Triage Agent</div>
+  </div>
+  <div class="chips" id="header-chips">
+    <span class="chip mono" id="chip-agent" hidden></span>
+    <span class="chip mono" id="chip-model" hidden></span>
+    <button class="chip chip-btn" id="chip-gateway" type="button" title="Click to check again" hidden>
+      <span class="dot"></span><span id="gateway-text">gateway: checking</span>
+    </button>
+    <span class="chip level" id="chip-level" hidden></span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" class="tab active" data-tab="run" aria-selected="true">Run</button>
+    <button role="tab" class="tab" data-tab="evidence" aria-selected="false">Evidence</button>
+    <button role="tab" class="tab" data-tab="guardrails" aria-selected="false">Guardrails</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============================ RUN ============================ -->
+  <section id="tab-run" class="tab-panel" role="tabpanel">
+    <div class="grid-top">
+      <aside class="card run-panel">
+        <div class="seg" id="mode-seg" role="radiogroup" aria-label="Mode">
+          <button type="button" data-mode="live" class="active">Live</button>
+          <button type="button" data-mode="offline">Offline</button>
+          <button type="button" data-mode="replay">Replay</button>
+        </div>
+        <p class="mode-note" id="mode-note"></p>
+
+        <div id="form-run">
+          <div class="field">
+            <span class="label">Demo inputs</span>
+            <div class="presets" id="presets"></div>
+          </div>
+          <label class="field">
+            <span class="label">Incident</span>
+            <select id="incident"></select>
+          </label>
+          <label class="field">
+            <span class="label">Question</span>
+            <textarea id="question" rows="3" maxlength="1000" spellcheck="false"></textarea>
+          </label>
+          <div class="field">
+            <span class="label">Disable sources</span>
+            <div class="toggles" id="sources"></div>
+          </div>
+          <button type="button" class="btn primary" id="run-btn">Run</button>
+        </div>
+
+        <div id="form-replay" hidden>
+          <label class="field">
+            <span class="label">Saved run</span>
+            <select id="trace-select"></select>
+          </label>
+          <div class="btn-row">
+            <button type="button" class="btn primary" id="play-btn">Play</button>
+            <button type="button" class="btn" id="restart-btn">Restart</button>
+          </div>
+          <div class="replay-progress"><div id="replay-bar"></div></div>
+          <div class="hint mono" id="replay-pos"></div>
+        </div>
+
+        <div class="console" id="console">
+          <div class="console-head">
+            <span>Run output</span>
+            <span class="mono hint" id="console-meta"></span>
+          </div>
+          <div class="verdict mono" id="verdict" hidden></div>
+          <details id="console-details" hidden>
+            <summary>Progress</summary>
+            <pre class="mono" id="console-log"></pre>
+          </details>
+        </div>
+      </aside>
+
+      <div class="card graph-card">
+        <div class="card-head">
+          <div class="head-title"><h2>Workflow</h2></div>
+          <div class="meters">
+            <div class="meter" id="meter-model">
+              <div class="meter-label"><span>Model turns</span><span class="mono" id="meter-model-val">0/10</span></div>
+              <div class="cells" id="meter-model-cells"></div>
+            </div>
+            <div class="meter" id="meter-tool">
+              <div class="meter-label"><span>Tool calls</span><span class="mono" id="meter-tool-val">0/8</span></div>
+              <div class="cells" id="meter-tool-cells"></div>
+            </div>
+          </div>
+        </div>
+        <svg id="graph" viewBox="0 -22 1200 512" role="img" aria-label="Workflow graph"></svg>
+        <div class="legend">
+          <span><i class="lg ok"></i>passed</span>
+          <span><i class="lg warn"></i>degraded or retried</span>
+          <span><i class="lg bad"></i>blocked or failed</span>
+          <span><i class="lg active"></i>current step</span>
+        </div>
+      </div>
+    </div>
+
+    <section class="card cases-card" id="cases-card" hidden>
+      <div class="card-head">
+        <h2>Test cases</h2>
+        <label class="file-pick">
+          <span class="label">Results file</span>
+          <select id="results-select"></select>
+        </label>
+      </div>
+      <div class="strip" id="cases-strip"></div>
+      <p class="strip-note">Development cases, not held out.</p>
+      <div class="table-wrap">
+        <table class="cases-table">
+          <thead><tr><th>ID</th><th>Category</th><th>What it tests</th><th>Must pass</th><th class="num">Runs</th><th>Result</th></tr></thead>
+          <tbody id="cases-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid-bottom">
+      <div class="card timeline-card">
+        <div class="card-head">
+          <h2>Steps</h2>
+          <span class="hint mono" id="step-count"></span>
+        </div>
+        <ol class="timeline" id="timeline"></ol>
+        <div class="empty" id="timeline-empty">No events yet.</div>
+      </div>
+      <div class="card report-card">
+        <div class="card-head"><h2>Report</h2><span class="hint mono" id="report-meta"></span></div>
+        <div id="report"><div class="empty">No run loaded.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================== EVIDENCE ========================== -->
+  <section id="tab-evidence" class="tab-panel" role="tabpanel" hidden>
+    <div id="evidence"><div class="empty">Loading.</div></div>
+  </section>
+
+  <!-- ========================= GUARDRAILS ========================= -->
+  <section id="tab-guardrails" class="tab-panel" role="tabpanel" hidden>
+    <div class="card guard-card">
+      <h2>Guardrails</h2>
+      <ul class="guard-list">
+        <li>Refuses requests to restart, roll back or fix anything.</li>
+        <li>Refuses to export, send or approve a report.</li>
+        <li>Refuses requests about a different incident.</li>
+        <li>Read-only tools only; any other tool request halts the run.</li>
+        <li>Limits model turns and tool calls per run.</li>
+        <li>Checks tool arguments and the time window before each call.</li>
+        <li>Treats tool output as untrusted data and flags instruction-like text.</li>
+        <li>A report cannot cite flagged evidence.</li>
+        <li>Every report is a draft that needs human review.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
