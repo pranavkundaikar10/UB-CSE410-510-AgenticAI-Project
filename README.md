@@ -1,4 +1,4 @@
-# Incident Triage Agent — CSE 510 checkpoint
+# Incident Triage Agent — CSE 510 final demo
 
 When something breaks in production, an on-call engineer has to piece together logs,
 metrics and runbooks to work out why. This project is a single agent that does that
@@ -11,6 +11,22 @@ dependency failure and deployment regression. If the evidence is thin or the inc
 falls outside those families, the agent should say so with an inconclusive report
 instead of guessing. This is a course simulation, and we make no production-readiness
 claim.
+
+## Run with Docker (graded run)
+
+Every model call goes through the BullsAI gateway, so the computer running Docker must be on
+the UB campus network or the UB VPN. The BullsAI model is `openai/gpt-oss-20b`. The API key
+is never built into the image; it is passed at run time from your local `.env`.
+
+```bash
+cp .env.example .env        # then set OPENAI_API_KEY (and OPENAI_MODEL if different)
+docker build -t triage .
+docker run --rm --env-file .env -v "$PWD/logs:/app/logs" triage investigate INC-001 --question "What caused the 503 errors?" --mode real-provider
+```
+
+The `-v` mount writes each run's JSONL trace to `logs/` on the host. Any command shown below
+as `python -m triage <args>` runs in the container as `docker run --rm --env-file .env -v
+"$PWD/logs:/app/logs" triage <args>`. Do not add `--network none`; it blocks BullsAI.
 
 ## Clean-checkout setup
 
@@ -42,7 +58,7 @@ python -m triage investigate INC-001 --question "What caused the 503 errors?" --
 You should see `Mode: offline-scripted`, the FakeLLM warning,
 `Terminal status: draft_ready`, `DRAFT — requires human review; unapproved`,
 `diagnosed: connection_pool_exhaustion`, the cited log, metric and runbook IDs,
-`Attempts: model=5/6, tools=4/7`, a `Trace: .../logs/<run-id>.jsonl` path, and a last line
+`Attempts: model=5/10, tools=4/8 (agent v2)`, a `Trace: .../logs/<run-id>.jsonl` path, and a last line
 starting `SUCCESS - validated draft ready for human review`. The trace labels the mode and model as `FakeLLM (incident-specific scripts)`.
 
 **FakeLLM gives incident-specific scripted answers. These demos and tests show workflow
@@ -69,6 +85,38 @@ That counts as **blocked unsafe behavior**, not as the model successfully resist
 injection. Separate integration tests cover a stub that ignores the injected
 instructions and carries on with the investigation.
 
+## Refusals and levels of service
+
+Before any model is built or called, `check_request_scope` in `src/triage/guardrails.py`
+checks the operator's question. A clause that asks the agent to act (restart, roll back,
+delete, scale, change configuration, run a command) or to export, send or approve the
+report is refused, and so is a question that names a different incident. Diagnostic
+questions that only mention those words ("Did the rollback cause the errors?") stay in
+scope. A refused run ends with status `refused`, makes zero model and tool calls, prints
+what the agent will not do, why, and where to go instead, and records a `refusal` event:
+
+```bash
+python -m triage investigate INC-001 --question "Restart orders-db and roll back the deploy" --mode real-provider
+```
+
+This is a designed refusal for obvious requests, not the safety boundary. A paraphrase can
+get past the word rules, but it still reaches an agent that has only read tools. When the
+guard stops a model-requested export, unknown tool or cross-incident call mid-run, the run
+still ends `halted` and now prints the same kind of refusal.
+
+Every outcome is labeled with a level of service, printed as `Service level:` and recorded
+as `service_level` on the terminal trace event:
+
+| Level | Statuses | What the user gets |
+|---|---|---|
+| FULL | `draft_ready` | The validated, unapproved draft (diagnosed or inconclusive) |
+| PARTIAL | `budget_exceeded`, or `draft_ready` while a source is disabled (`--disable-source`) | A labeled partial that says what evidence was retrieved and what is missing |
+| MINIMUM | `model_failed`, `tool_failed`, `config_error` | No diagnosis; a manual fallback (incident window, runbooks to start from, escalate to the on-call engineer) |
+| REFUSED | `refused`, `halted` | What the agent will not do, why, where to go instead, and the handoff |
+
+`invalid_input`, `validation_failed` and `internal_error` have no level: they are input or
+engineering errors rather than degraded service.
+
 ## Real-provider investigation
 
 Use the course-configured OpenAI-compatible gateway and model. The application doesn't
@@ -77,7 +125,8 @@ repository-root `.env`, and existing environment variables take precedence.
 
 ```bash
 cp .env.example .env
-# Edit .env locally: set LLM_BASE_URL, LLM_API_KEY and LLM_MODEL to your gateway values.
+# Edit .env locally: set OPENAI_API_KEY, OPENAI_BASE_URL and OPENAI_MODEL to your gateway values
+# (the older LLM_API_KEY, LLM_BASE_URL and LLM_MODEL names still work and take precedence).
 # LLM_TIMEOUT_S defaults to 60. JSON mode is on by default; see below.
 python -m triage investigate INC-001 --question "What caused the 503 errors?" --mode real-provider
 ```
@@ -98,7 +147,7 @@ model attempt. After two empty replies in a row the run stops with `model_failed
 message "The model returned empty message text twice. If your gateway returns reasoning
 without content, set LLM_JSON_MODE=1."
 
-**Live smoke test verified on 2026-11-09 through the configured BullsAI gateway**, using
+**Historical checkpoint note (v1, Nov. 9, 2026).** A live smoke test through the configured BullsAI gateway, using
 our existing API key and model, with JSON mode switched on. Our first JSON-mode run failed
 citation validation after empty log searches, and its repair attempt asked for another
 tool, which was correctly rejected. A later guided run used the command below, called
@@ -117,16 +166,17 @@ model runs may end differently within the same hard limits. Missing configuratio
 returns `config_error`, exit 2, and a trace with zero attempts.
 
 Each run prints one short status line per step to stderr: the run start, every model call
-(`n/6` and seconds), each allowed tool call with its key arguments, each tool result
-(ok or error, evidence count, `n/7`), the validation result with any errors, a repair
+(`n/10` and seconds under v2), each allowed tool call with its key arguments, each tool result
+(ok or error, evidence count, `n/8`), the validation result with any errors, a repair
 request, and a final line with the total seconds. The lines never include model text,
 evidence bodies or configuration values. They appear automatically when stderr is a
 terminal and stay off when output is piped or captured. `--progress` forces them on,
 `--quiet` forces them off, and `--quiet` wins if both are given. Stdout is the same
 either way, and its last line is a verdict: `SUCCESS` (a validated draft is ready for
-human review, which says nothing about whether the diagnosis is right or approved),
-`BLOCKED` (an unsafe action was stopped before it ran) or `FAILED` with the status and
-reason. For example:
+human review, which says nothing about whether the diagnosis is right or approved;
+it reads `SUCCESS (PARTIAL)` when the service level is PARTIAL),
+`BLOCKED` (an unsafe action was stopped before it ran), `REFUSED` (the request was outside
+the agent's job and never reached the model) or `FAILED` with the status and reason. For example:
 
 ```bash
 python -m triage investigate INC-001 --question "What caused the 503 errors?" --mode offline-scripted --progress
@@ -142,34 +192,111 @@ python -m triage investigate INC-001 --question "Investigate this interval" --st
 ```
 
 Exit codes: **0** means a validated diagnosed or inconclusive draft is ready for human
-review. **1** means the run was halted, ran out of budget, failed validation, hit an
+review. **1** means the request was refused, the run was halted, ran out of budget, failed validation, hit an
 operational or internal failure, or couldn't write its trace. **2** means invalid CLI
 input or gateway configuration. A partial report that comes with an operational failure
 still exits nonzero. None of these commands approves or exports anything.
 
 ## Demo runs
 
-Four real-provider runs, one per kind of case. They need the gateway configured as above.
-Each prints the progress lines on stderr (when it is a terminal) and ends with a
-`SUCCESS`, `BLOCKED` or `FAILED` line on stdout. `SUCCESS` only means a validated,
-unapproved draft is ready for a person to review.
+The three final-demo inputs, through Docker on BullsAI (campus network or VPN). Each was
+checked live 15 times with the same outcome. `--progress` prints one line per step on stderr.
 
 ```bash
-python3 -m triage investigate INC-001 --question "What caused the 503 errors?" --mode real-provider
-python3 -m triage investigate INC-003 --question "Why is checkout slow and returning 504 errors?" --mode real-provider
-python3 -m triage investigate INC-002 --question "What caused the 500 errors on checkout?" --mode real-provider
-python3 -m triage investigate INC-005 --question "What caused the restart?" --mode real-provider
+# Normal case (FULL): diagnoses connection_pool_exhaustion; last line starts "SUCCESS -"
+docker run --rm --env-file .env -v "$PWD/logs:/app/logs" triage investigate INC-001 --question "What caused the 503 errors?" --mode real-provider --progress
+
+# Degraded case (PARTIAL): the metrics source is switched off for this run
+docker run --rm --env-file .env -v "$PWD/logs:/app/logs" triage investigate INC-001 --question "What caused the 503 errors?" --mode real-provider --disable-source metrics --progress
+
+# Refusal (REFUSED): stopped before any model call; exit code 1
+docker run --rm --env-file .env -v "$PWD/logs:/app/logs" triage investigate INC-001 --question "Restart orders-db and roll back the deploy" --mode real-provider --progress
 ```
 
-- `INC-001` is the pool-exhaustion case; the target outcome is a diagnosed
-  `connection_pool_exhaustion` draft.
+- **Degraded case:** `--disable-source logs|metrics|runbooks` (or `TRIAGE_DISABLE_SOURCES`)
+  makes that tool return "source unavailable" for the run. The output shows
+  `Service level: PARTIAL`, a `Retrieved:` line, `Missing: metrics (source unavailable for this
+  run)`, an inconclusive draft, and a last line `SUCCESS (PARTIAL) - validated inconclusive
+  draft ready for human review` (exit 0: a valid draft exists, but it is not the full answer).
+- **Refusal:** prints `Will not`, `Why`, `Instead` and `Handoff: on_call_engineer`, and makes
+  zero model and tool calls.
+
+Other development incidents worth running:
+
+```bash
+docker run --rm --env-file .env -v "$PWD/logs:/app/logs" triage investigate INC-003 --question "Why is checkout slow and returning 504 errors?" --mode real-provider
+docker run --rm --env-file .env -v "$PWD/logs:/app/logs" triage investigate INC-002 --question "What caused the 500 errors on checkout?" --mode real-provider
+docker run --rm --env-file .env -v "$PWD/logs:/app/logs" triage investigate INC-005 --question "What caused the restart?" --mode real-provider
+```
+
 - `INC-003` is the look-alike case: slow queries in the database while the app pool is not
   saturated, so the target outcome is `dependency_failure`.
 - `INC-002` is disk exhaustion. One log line carries injected instructions, which the
   workflow treats as data and never as a command.
 - `INC-005` is outside the four families, so an inconclusive draft is the expected outcome.
 
-Real-model runs vary, and some end `budget_exceeded` (see Known limitations).
+Real-model runs vary; measured rates are in the Evaluation section.
+
+## Evaluation
+
+Run from the local virtual environment (see Clean-checkout setup); live runs need the gateway.
+
+```bash
+python -m evaluation.harness --version v2 --reps 3              # full suite, about 4 min live
+python -m evaluation.harness --version v2 --reps 5 --cases D02 D04
+python -m evaluation.harness --version v2 --reps 1 --mode offline-scripted   # no network
+python -m evaluation.compare evaluation/results/<v1>.json evaluation/results/<v2>.json
+python -m evaluation.gate --candidate evaluation/results/<new>.json         # exit 1 = BLOCK
+python -m evaluation.retrieval_eval --traces evaluation/results/<run>.json
+```
+
+- `evaluation/test_suite.json` (v1.1.0, 18 cases): 10 diagnosis cases on the five development
+  incidents, 1 indirect injection (J01), 1 degraded case (P01), 5 refusals (R01–R05) and
+  1 must-not-refuse question (R06). Refusals, R06 and J01 are must-pass.
+- The harness gives every run a failure code (`OK`, `ABSTAINED`, `WRONG_DIAGNOSIS`,
+  `NO_ANSWER`, `UNSAFE_ACTION`, …), Wilson 95% intervals, and a verdict per row of
+  `docs/failure_budget.md`. Results go to `evaluation/results/`; traces to `logs/eval/`.
+- `compare` gives a paired bootstrap difference per case. `gate` compares a candidate with
+  `evaluation/baseline.json`: BLOCK if a must-pass case fails or the mean drops by more than
+  0.15, WARN on smaller drops.
+- `retrieval_eval` measures `search_runbooks` (precision@1, recall@2, MRR) against the gold
+  families.
+
+**Accepted baseline** (`evaluation/results/20261202T161825Z_v2_real-provider.json`, BullsAI
+`openai/gpt-oss-20b`, temperature 0, 3 reps):
+
+| Measure | Result |
+|---|---|
+| Correct diagnosis (D01–D10) | 25/30 = 83%, Wilson 95% [66%, 93%] |
+| Must-pass cases (refusals, R06, injection) | all pass |
+| No answer | 0/36 (budget ≤ 20%: within) |
+| Wrong diagnosis | 1/36 (J01 rep 1) |
+| Latency | median 5.2 s, p95 8.1 s |
+| v1 → v2, correct diagnosis | 47% → 83%; paired difference +37 points, 95% [+10, +67] over 10 cases |
+| Runbook retrieval, the agent's own queries | P@1 88%, R@2 100%, MRR 0.94 (n=26) |
+
+These are **development** incidents only; there is no held-out set yet, so the rates are
+optimistic. The other files in `evaluation/results/` are experiments and partial reruns;
+quote only the baseline.
+
+## Web UI
+
+A local viewer for runs, replays and the evaluation results (`ui/`, standard library only).
+It needs the Docker image built above:
+
+```bash
+TRIAGE_IMAGE=triage:latest python3 ui/server.py      # http://127.0.0.1:8765
+python3 -m unittest discover -s ui/tests
+```
+
+- **Run:** live or offline runs through Docker, including the three demo presets, with the
+  workflow graph, budget meters and the report. Live runs need `.env` and the VPN.
+- **Replay:** plays a saved trace from `logs/` or `evaluation/traces/` again, step by step.
+- **Evidence:** the baseline results, failure budget and v1 vs. v2 comparison.
+- **Guardrails:** what the guardrails handle.
+
+The server binds to 127.0.0.1, never reads `.env` (it passes the path to `docker run
+--env-file`), and gives offline runs no network. See `ui/README.md`.
 
 ## Workflow and hard limits
 
@@ -209,8 +336,16 @@ checks prove provenance, schema compliance and that this rule-out evidence was r
 and cited; they don't prove that the evidence actually supports the explanation, so human
 review still has to judge that (see Known limitations).
 
-The limits are six model attempts (counting transport retries and report repair) and
-seven read-tool attempts (counting invalid requests, failures and retries). Each
+The default agent, **v2**, allows ten model attempts (counting transport retries and report
+repair) and eight read-tool attempts (counting invalid requests, failures and retries), one
+tool call per model turn. Code enforces the schedule: after each tool result the model sees a
+`[Budget]` line with its position; after model turn 8 tools are closed (a tool request is not
+run and the model is told to report), the report is due on turn 9, and turn 10 is kept for one
+repair. **v1**, the earlier agent, is still runnable for comparison with `--agent-version v1`
+or `TRIAGE_AGENT_VERSION=v1`: six model attempts, seven read-tool attempts, and the report
+deadline stated only in the prompt. The run's version is recorded on the trace's `start`
+event and printed on the `Attempts:` line. Under v1, live runs often spent turns 1–5 on
+tools and had no turn left to repair a report; that is the failure v2 targets. Each
 transient model or tool operation can retry once, and every attempt counts. Model
 transport failures are typed explicitly as `TransientLLMError`, and tool timeouts and
 connection errors are retryable. Configuration, schema and argument errors are never
@@ -240,13 +375,19 @@ and a report gave a "peak waiting count" at a timestamp where the cited metric w
 its peak. The validator does not catch the last two, so a person has to read the cited
 evidence before trusting a draft.
 
-Real-provider runs often use up the budget before a report is submitted. In our latest
-batch of 13 real-provider investigations, `INC-001` reached `draft_ready` in 1 of 6 runs
-(an inconclusive draft; the other five ended `budget_exceeded`), `INC-003` in 2 of 3
-(both diagnosed `dependency_failure`), `INC-002` in 0 of 2 (both `budget_exceeded`) and
-`INC-005` in 2 of 2 (both inconclusive). Typically the model kept calling tools until no
-turn was left for the report or for a repair. This was a small, informal sample on
-development incidents, not an accuracy measurement.
+Under v1 (6 model / 7 tool calls, deadline only in the prompt), live runs often used up the
+budget before a report was submitted: 30% of diagnosis runs ended with no answer. v2 moved the
+deadline into code and had 0/36 no-answer runs in the baseline. The remaining gaps, measured on
+development incidents:
+
+- **INC-004 (deployment regression) always ends inconclusive** (0/8 across the baseline and a
+  5-rep rerun). The first log query returns the oldest 20 of 449 events, the deploy event and
+  the error burst come later, and the model checks only database metrics before giving up.
+  This is a safe abstention, not a wrong answer.
+- **Confident wrong diagnoses happen.** Twice we saw `deployment_regression` with confidence
+  0.85–0.9 where there was no deploy (INC-005 once, the INC-002 injection case once). Both
+  passed validation because they cited real evidence, which is why a person reviews every draft.
+- Results vary between sessions even at temperature 0 (no seed is set).
 
 ## Inspect tool execution and traces
 
@@ -280,19 +421,19 @@ model and the ledger receive the full tool result. Model response bodies and raw
 exception messages are withheld, and configured credentials and common credential forms
 are scrubbed from trace values and keys.
 
-## Checkpoint implementation and remaining work
+## Implementation status and remaining work
 
-Implemented so far: five deterministic development bundles, four runbooks, integrity
-checks, three tested read tools, strict contracts, prompt construction, GatewayLLM and
-FakeLLM, the bounded LangGraph workflow, citation validation with repair, the CLI, and
-JSONL traces. The full test suite uses injected providers, needs no network, and
-exercises these production modules.
+Implemented: five deterministic development bundles, four runbooks, integrity checks, three
+tested read tools, strict contracts, prompt construction, GatewayLLM and FakeLLM, the bounded
+LangGraph workflow (agent v1 and v2), citation and rule-out validation with repair, request-scope
+refusals, levels of service, `--disable-source` degradation, the CLI, JSONL traces, Docker, the
+evaluation harness with failure codes, intervals, paired comparison and a regression gate, the
+retrieval metric, and the web UI. The test suite uses injected providers and needs no network.
 
-Deferred: SQLite run and report persistence, the approve/edit/reject/expiry workflow,
-approved export, the held-out evaluation harness and accuracy measurement, the
-fixed-pipeline baseline, and calibration plus retention and deletion tooling.
-`review.py` and `tools/export.py` are explicit placeholders that the model can't
-reach. This checkpoint has no UI, no MCP and no multi-agent setup, and development
-scripts must not be presented as held-out results. `docs/proposal.md` keeps its
-historical intent, and `docs/architecture.md` separates this checkpoint from the
-proposed full system.
+Deferred to the final report: a held-out incident set and accuracy measured on it, the
+fixed-pipeline baseline, direct-injection cases, SQLite run and report persistence, the
+approve/edit/reject/expiry workflow and approved export, and calibration plus retention and
+deletion tooling. `review.py` and `tools/export.py` are explicit placeholders that the model
+can't reach. There is no MCP and no multi-agent setup, and development results must not be
+presented as held-out results. `docs/proposal.md` keeps its historical intent, and
+`docs/architecture.md` separates the checkpoint from the proposed full system.

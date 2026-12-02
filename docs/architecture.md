@@ -1,10 +1,103 @@
-# Incident Triage Agent: Architecture Document (Midterm Review)
+# Incident Triage Agent: Architecture Document
 
 **CSE 410/510 Introduction to Agentic Engineering, Fall 2026**
 
 **Team:** Pranav Kundaikar; Shubhojyoti Datta; Pooja Nemade; Jay Pathare
 
-## Checkpoint implementation status (2026-11-09)
+## As built for the final demo (Dec. 2, 2026)
+
+This section describes the code that runs today. Everything after it is the **midterm
+design**, kept for history: several of its states (human review, export, SQLite) are designed
+but not built, and its budgets (6 model turns, 7 reads) belong to agent v1.
+
+### Workflow graph
+
+```mermaid
+flowchart TD
+    IN([CLI: incident ID, question, window]) --> CFG{Agent version and<br/>disabled sources valid?}
+    CFG -- no --> CE[[config_error · MINIMUM]]
+    CFG -- yes --> VI{Incident and window valid?}
+    VI -- no --> II[[invalid_input · no level]]
+    VI -- yes --> SC{check_request_scope:<br/>act, export or other incident?}
+    SC -- yes --> RF[[refused · REFUSED<br/>0 model calls]]
+    SC -- no --> M[model]
+    M -- tool action --> G[guard]
+    M -- report --> V[validate]
+    M -- malformed report --> R[repair]
+    M -- retry or feedback --> M
+    M -- budget or failure --> F[finish]
+    G -- allowed --> X[execute]
+    G -- invalid arguments --> M
+    G -- forbidden tool, export,<br/>other incident --> F
+    X -- observation + budget line --> M
+    X -- one transient retry --> X
+    X -- failure or budget --> F
+    V -- invalid, repair left --> R
+    V -- valid or no repair left --> F
+    R --> M
+    F --> T[[terminal status and service level]]
+```
+
+The model only proposes an action. Every edge above is chosen by code (`s["route"]` in
+`build_graph`, `src/triage/graph.py`); the three checks before `model` run before any model
+is even constructed (`investigate`).
+
+### Terminal states and levels of service
+
+| Status | Service level | What the user gets |
+|---|---|---|
+| `draft_ready` | **FULL** (or **PARTIAL** if a source was disabled) | Validated, unapproved draft: diagnosed or inconclusive |
+| `budget_exceeded` | **PARTIAL** | Labeled partial: what was retrieved, what is missing |
+| `model_failed`, `tool_failed`, `config_error` | **MINIMUM** | No diagnosis; incident window, runbooks to start from, escalate to on-call |
+| `refused`, `halted` | **REFUSED** | What it will not do, why, where to go instead, handoff `on_call_engineer` |
+| `invalid_input`, `validation_failed`, `internal_error` | none | Input or engineering error |
+
+Mapping: `SERVICE_LEVELS` and `service_level()` in `src/triage/graph.py`.
+
+### Tools
+
+| Tool | Risk | Available | Notes |
+|---|---|---|---|
+| `query_logs` | read | model turns 1–8 (v2) | One incident, bounded page (≤ 50 events) |
+| `query_metrics` | read | model turns 1–8 (v2) | One incident, whole minutes |
+| `search_runbooks` | read | model turns 1–8 (v2) | Ranked runbook sections; Week 4 MRR 0.94 on the agent's queries |
+| `export_report` | write | **never** | Not on the allowlist; a request halts the run |
+
+Any of the three read tools can be switched off for a run with `--disable-source
+logs|metrics|runbooks`; it then returns "source unavailable" and the run is PARTIAL.
+
+### Where each limit lives
+
+| Limit | Kind | Where |
+|---|---|---|
+| Only three read tools; export, shell and unknown tools halt | Hard | `check_tool_call` allowlist, `src/triage/guardrails.py:62–72` (`READ_TOOLS`) |
+| One incident per run | Hard | `check_tool_call` incident scope; `check_request_scope` (`other_incident`) |
+| No remediation or export requests | Hard | `check_request_scope`, `guardrails.py:203`, rules in `REFUSALS` (line 157) |
+| ≤ 10 model calls, ≤ 8 tool calls (v2) | Hard | `AGENT_BUDGETS`, `src/triage/config.py:39`; checked in the guard and model nodes |
+| Tools closed after turn 8, report due turn 9, turn 10 for repair | Hard | model node, `graph.py:176–181`; guard refuses tools when `tools_closed` (line 245) |
+| Cited IDs must come from this run's tools; rule-out metrics for look-alike families | Hard | `validate_report` and `RULE_OUT_METRICS`, `src/triage/validator.py` |
+| Injected text in logs is flagged, wrapped as data, and cannot be cited | Hard | `flag_evidence`, `wrap_untrusted`, `INJECTION_PATTERNS` in `guardrails.py` |
+| A person reviews every draft before any use | Soft | Every report is printed as "DRAFT — requires human review; unapproved" |
+
+### Memory, as built
+
+| Type | Contents | Store | Lifespan |
+|---|---|---|---|
+| Per-run state | Conversation, budget counters, evidence ledger | In memory (`WorkflowState`) | One run; discarded at the terminal state |
+| Runbooks | Four versioned runbooks | `runbooks/` in the repository | Until the files change |
+| Run traces | One JSONL record per step (tokens, latency, attempts, outcome) | `logs/<run_id>.jsonl` (git-ignored); curated copies in `evaluation/traces/` | Kept for the course |
+
+There is no memory of past diagnoses (Decision 3 below). SQLite persistence, the review
+gate and export are designed (sections 4, 5 and 7) but **not built**: no action the agent can
+take today is irreversible, so there is nothing yet to gate.
+
+### Agent versions
+
+v2 (default): 10 model / 8 tool calls, schedule enforced in code. v1 (`--agent-version v1`):
+6 / 7, deadline only in the prompt. Measured on the same 10 diagnosis cases: correct diagnosis
+47% → 83%, no answer 30% → 0% (`evaluation/results/`, see the README's Evaluation section).
+
+## Historical: checkpoint implementation status (2026-11-09)
 
 The design below is the historical midterm proposal. The running checkpoint now has a
 single bounded LangGraph in `src/triage/graph.py`, three read tools, evidence validation,
