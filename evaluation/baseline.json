@@ -1,0 +1,4 @@
+{
+  "path": "evaluation/results/20261202T161825Z_v2_real-provider.json",
+  "note": "Accepted v2 baseline for the regression gate: final demo version (suite 1.1.0 with P01), live BullsAI, 3 reps, Dec. 2, 2026. Gate vs the previous baseline 20261202T080618Z: PASS."
+}

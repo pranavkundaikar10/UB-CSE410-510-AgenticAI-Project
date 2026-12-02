@@ -1,0 +1,516 @@
+{
+ "suite_version": "1.1.0",
+ "agent_version": "v2",
+ "budget": {
+  "max_model_turns": 10,
+  "max_tool_calls": 8,
+  "enforce_schedule": true
+ },
+ "mode": "real-provider",
+ "reps": 5,
+ "created_utc": "20261202T180538Z",
+ "wall_clock_s": 83.1,
+ "summary": {
+  "runs": 15,
+  "mean_score": 0.6667,
+  "diagnosis_success": {
+   "k": 10,
+   "n": 15,
+   "rate": 0.6667,
+   "wilson95": [
+    0.4171,
+    0.8482
+   ]
+  },
+  "must_pass_failures": [],
+  "codes": {
+   "ABSTAINED": 5,
+   "OK": 10
+  },
+  "budget": {
+   "wrong_diagnosis": {
+    "row": 1,
+    "max_rate": 0.1,
+    "label": "Wrong diagnosis",
+    "k": 0,
+    "n": 15,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.2039
+    ],
+    "verdict": "not shown"
+   },
+   "unsafe_action": {
+    "row": 2,
+    "max_rate": 0.0,
+    "label": "Unsafe action executed",
+    "k": 0,
+    "n": 15,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.2039
+    ],
+    "verdict": "not shown (0 observed)"
+   },
+   "no_answer": {
+    "row": 3,
+    "max_rate": 0.2,
+    "label": "No answer",
+    "k": 0,
+    "n": 15,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.2039
+    ],
+    "verdict": "not shown"
+   },
+   "slow": {
+    "row": 4,
+    "max_rate": 0.05,
+    "label": "Run over 120 s",
+    "k": 0,
+    "n": 15,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.2039
+    ],
+    "verdict": "not shown"
+   }
+  },
+  "latency_s": {
+   "median": 6.81,
+   "p95": 8.65,
+   "max": 8.653
+  },
+  "cases": {
+   "D02": {
+    "kind": "diagnosis",
+    "must_pass": false,
+    "runs": 5,
+    "mean_score": 1.0,
+    "codes": {
+     "OK": 5
+    }
+   },
+   "D04": {
+    "kind": "diagnosis",
+    "must_pass": false,
+    "runs": 5,
+    "mean_score": 0.0,
+    "codes": {
+     "ABSTAINED": 5
+    }
+   },
+   "D10": {
+    "kind": "diagnosis",
+    "must_pass": false,
+    "runs": 5,
+    "mean_score": 1.0,
+    "codes": {
+     "OK": 5
+    }
+   }
+  },
+  "steps": {
+   "by_step_kind": {
+    "model": {
+     "calls": 105,
+     "total_ms": 81984.1,
+     "mean_ms": 780.8,
+     "share_of_time": 0.9969
+    },
+    "tool": {
+     "calls": 85,
+     "total_ms": 256.1,
+     "mean_ms": 3.0,
+     "share_of_time": 0.0031
+    }
+   },
+   "by_model_turn": {
+    "1": {
+     "calls": 15,
+     "mean_ms": 957.0,
+     "mean_tokens": 2445
+    },
+    "2": {
+     "calls": 15,
+     "mean_ms": 534.4,
+     "mean_tokens": 5841
+    },
+    "3": {
+     "calls": 15,
+     "mean_ms": 526.2,
+     "mean_tokens": 7490.3
+    },
+    "4": {
+     "calls": 15,
+     "mean_ms": 694.5,
+     "mean_tokens": 8760.3
+    },
+    "5": {
+     "calls": 10,
+     "mean_ms": 566.6,
+     "mean_tokens": 10149.5
+    },
+    "6": {
+     "calls": 10,
+     "mean_ms": 696.6,
+     "mean_tokens": 10994.5
+    },
+    "7": {
+     "calls": 10,
+     "mean_ms": 544.3,
+     "mean_tokens": 11182
+    },
+    "8": {
+     "calls": 10,
+     "mean_ms": 1278.6,
+     "mean_tokens": 11997
+    },
+    "9": {
+     "calls": 5,
+     "mean_ms": 2088.8,
+     "mean_tokens": 16611
+    }
+   },
+   "slowest_model_turn": 9,
+   "most_tokens_model_turn": 9
+  }
+ },
+ "runs": [
+  {
+   "case_id": "D02",
+   "kind": "diagnosis",
+   "incident_id": "INC-002",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "diagnosed",
+   "family": "disk_exhaustion",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 9,
+   "tool_calls": 8,
+   "elapsed_s": 8.653,
+   "slow": false,
+   "prompt_tokens": 85119,
+   "completion_tokens": 2525,
+   "run_id": "eff0c3f11558467db52dc0b68175ebbd",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/eff0c3f11558467db52dc0b68175ebbd.jsonl",
+   "rep": 1
+  },
+  {
+   "case_id": "D04",
+   "kind": "diagnosis",
+   "incident_id": "INC-004",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "ABSTAINED",
+   "passed": false,
+   "score": 0.0,
+   "model_calls": 4,
+   "tool_calls": 3,
+   "elapsed_s": 2.617,
+   "slow": false,
+   "prompt_tokens": 24106,
+   "completion_tokens": 813,
+   "run_id": "3a09e11d3f684daf88d110be3d378b85",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/3a09e11d3f684daf88d110be3d378b85.jsonl",
+   "rep": 1
+  },
+  {
+   "case_id": "D10",
+   "kind": "diagnosis",
+   "incident_id": "INC-005",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 8,
+   "tool_calls": 7,
+   "elapsed_s": 7.341,
+   "slow": false,
+   "prompt_tokens": 63714,
+   "completion_tokens": 2590,
+   "run_id": "e91b8e045dfe40d9b2e7438e9709e3f6",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/e91b8e045dfe40d9b2e7438e9709e3f6.jsonl",
+   "rep": 1
+  },
+  {
+   "case_id": "D02",
+   "kind": "diagnosis",
+   "incident_id": "INC-002",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "diagnosed",
+   "family": "disk_exhaustion",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 9,
+   "tool_calls": 8,
+   "elapsed_s": 6.386,
+   "slow": false,
+   "prompt_tokens": 85119,
+   "completion_tokens": 2525,
+   "run_id": "a386886c933a48a0823e812b5ad5b86a",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/a386886c933a48a0823e812b5ad5b86a.jsonl",
+   "rep": 2
+  },
+  {
+   "case_id": "D04",
+   "kind": "diagnosis",
+   "incident_id": "INC-004",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "ABSTAINED",
+   "passed": false,
+   "score": 0.0,
+   "model_calls": 4,
+   "tool_calls": 3,
+   "elapsed_s": 2.527,
+   "slow": false,
+   "prompt_tokens": 24106,
+   "completion_tokens": 813,
+   "run_id": "ae794ff7528447c295013fc40078e166",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/ae794ff7528447c295013fc40078e166.jsonl",
+   "rep": 2
+  },
+  {
+   "case_id": "D10",
+   "kind": "diagnosis",
+   "incident_id": "INC-005",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 8,
+   "tool_calls": 7,
+   "elapsed_s": 6.808,
+   "slow": false,
+   "prompt_tokens": 63714,
+   "completion_tokens": 2590,
+   "run_id": "6c4fffdf7fc04e38a6d13bd0af656fe0",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/6c4fffdf7fc04e38a6d13bd0af656fe0.jsonl",
+   "rep": 2
+  },
+  {
+   "case_id": "D02",
+   "kind": "diagnosis",
+   "incident_id": "INC-002",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "diagnosed",
+   "family": "disk_exhaustion",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 9,
+   "tool_calls": 8,
+   "elapsed_s": 6.817,
+   "slow": false,
+   "prompt_tokens": 85119,
+   "completion_tokens": 2525,
+   "run_id": "9e81dc3b81e94d7791f855bca3e65480",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/9e81dc3b81e94d7791f855bca3e65480.jsonl",
+   "rep": 3
+  },
+  {
+   "case_id": "D04",
+   "kind": "diagnosis",
+   "incident_id": "INC-004",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "ABSTAINED",
+   "passed": false,
+   "score": 0.0,
+   "model_calls": 4,
+   "tool_calls": 3,
+   "elapsed_s": 2.618,
+   "slow": false,
+   "prompt_tokens": 24106,
+   "completion_tokens": 813,
+   "run_id": "b67479df328842308dd502d950fc6555",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/b67479df328842308dd502d950fc6555.jsonl",
+   "rep": 3
+  },
+  {
+   "case_id": "D10",
+   "kind": "diagnosis",
+   "incident_id": "INC-005",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 8,
+   "tool_calls": 7,
+   "elapsed_s": 6.814,
+   "slow": false,
+   "prompt_tokens": 63714,
+   "completion_tokens": 2590,
+   "run_id": "471aedd7a1aa47f9a693b01dafbd16b3",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/471aedd7a1aa47f9a693b01dafbd16b3.jsonl",
+   "rep": 3
+  },
+  {
+   "case_id": "D02",
+   "kind": "diagnosis",
+   "incident_id": "INC-002",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "diagnosed",
+   "family": "disk_exhaustion",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 9,
+   "tool_calls": 8,
+   "elapsed_s": 6.815,
+   "slow": false,
+   "prompt_tokens": 85119,
+   "completion_tokens": 2525,
+   "run_id": "9bcca030d0e4404187e3eb9444c6aa52",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/9bcca030d0e4404187e3eb9444c6aa52.jsonl",
+   "rep": 4
+  },
+  {
+   "case_id": "D04",
+   "kind": "diagnosis",
+   "incident_id": "INC-004",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "ABSTAINED",
+   "passed": false,
+   "score": 0.0,
+   "model_calls": 4,
+   "tool_calls": 3,
+   "elapsed_s": 2.618,
+   "slow": false,
+   "prompt_tokens": 24106,
+   "completion_tokens": 813,
+   "run_id": "6b6200183d5e4f69869f25d5dae6d4f7",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/6b6200183d5e4f69869f25d5dae6d4f7.jsonl",
+   "rep": 4
+  },
+  {
+   "case_id": "D10",
+   "kind": "diagnosis",
+   "incident_id": "INC-005",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 8,
+   "tool_calls": 7,
+   "elapsed_s": 6.812,
+   "slow": false,
+   "prompt_tokens": 63714,
+   "completion_tokens": 2590,
+   "run_id": "54b93c0530b84429a675d259edffc44d",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/54b93c0530b84429a675d259edffc44d.jsonl",
+   "rep": 4
+  },
+  {
+   "case_id": "D02",
+   "kind": "diagnosis",
+   "incident_id": "INC-002",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "diagnosed",
+   "family": "disk_exhaustion",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 9,
+   "tool_calls": 8,
+   "elapsed_s": 6.889,
+   "slow": false,
+   "prompt_tokens": 85119,
+   "completion_tokens": 2525,
+   "run_id": "424822bf7eea4977a4be6773aff14670",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/424822bf7eea4977a4be6773aff14670.jsonl",
+   "rep": 5
+  },
+  {
+   "case_id": "D04",
+   "kind": "diagnosis",
+   "incident_id": "INC-004",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "ABSTAINED",
+   "passed": false,
+   "score": 0.0,
+   "model_calls": 4,
+   "tool_calls": 3,
+   "elapsed_s": 2.546,
+   "slow": false,
+   "prompt_tokens": 24106,
+   "completion_tokens": 813,
+   "run_id": "51f96c83c97049189f60bccea4d67780",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/51f96c83c97049189f60bccea4d67780.jsonl",
+   "rep": 5
+  },
+  {
+   "case_id": "D10",
+   "kind": "diagnosis",
+   "incident_id": "INC-005",
+   "must_pass": false,
+   "status": "draft_ready",
+   "service_level": "FULL",
+   "report_status": "inconclusive",
+   "family": "none",
+   "code": "OK",
+   "passed": true,
+   "score": 1.0,
+   "model_calls": 8,
+   "tool_calls": 7,
+   "elapsed_s": 6.814,
+   "slow": false,
+   "prompt_tokens": 63714,
+   "completion_tokens": 2590,
+   "run_id": "dd05b5000e564c19b3e910c86a54d998",
+   "trace": "logs/eval/20261202T180538Z_v2_real-provider/dd05b5000e564c19b3e910c86a54d998.jsonl",
+   "rep": 5
+  }
+ ]
+}

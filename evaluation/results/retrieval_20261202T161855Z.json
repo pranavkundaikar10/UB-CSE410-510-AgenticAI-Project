@@ -1,0 +1,304 @@
+{
+ "created_utc": "20261202T161855Z",
+ "symptom": {
+  "overall": {
+   "n": 12,
+   "precision_at_1": 0.3333,
+   "recall_at_2": 0.6667,
+   "mrr": 0.5764
+  },
+  "per_incident": {
+   "INC-001": {
+    "n": 3,
+    "precision_at_1": 0.0,
+    "recall_at_2": 0.0,
+    "mrr": 0.1944
+   },
+   "INC-002": {
+    "n": 3,
+    "precision_at_1": 0.6667,
+    "recall_at_2": 1.0,
+    "mrr": 0.8333
+   },
+   "INC-003": {
+    "n": 3,
+    "precision_at_1": 0.3333,
+    "recall_at_2": 1.0,
+    "mrr": 0.6667
+   },
+   "INC-004": {
+    "n": 3,
+    "precision_at_1": 0.3333,
+    "recall_at_2": 0.6667,
+    "mrr": 0.6111
+   }
+  },
+  "rows": [
+   {
+    "incident_id": "INC-001",
+    "query": "Elevated 503 responses on checkout-api",
+    "family": "connection_pool_exhaustion",
+    "rank": 3
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "Elevated 500 responses on checkout",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "Elevated 504 responses and slow checkout",
+    "family": "dependency_failure",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "Elevated 500 responses on POST /checkout",
+    "family": "deployment_regression",
+    "rank": 2
+   },
+   {
+    "incident_id": "INC-001",
+    "query": "What caused the incident?",
+    "family": "connection_pool_exhaustion",
+    "rank": null
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "What caused the incident?",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "What caused the incident?",
+    "family": "dependency_failure",
+    "rank": 2
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "What caused the incident?",
+    "family": "deployment_regression",
+    "rank": 3
+   },
+   {
+    "incident_id": "INC-001",
+    "query": "What caused the 503 errors?",
+    "family": "connection_pool_exhaustion",
+    "rank": 4
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "Why is checkout returning 500 errors?",
+    "family": "disk_exhaustion",
+    "rank": 2
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "Why is checkout slow and returning 504 errors?",
+    "family": "dependency_failure",
+    "rank": 2
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "Why are POST /checkout requests failing with 500s?",
+    "family": "deployment_regression",
+    "rank": 1
+   }
+  ]
+ },
+ "agent": {
+  "overall": {
+   "n": 26,
+   "precision_at_1": 0.8846,
+   "recall_at_2": 1.0,
+   "mrr": 0.9423
+  },
+  "per_incident": {
+   "INC-001": {
+    "n": 6,
+    "precision_at_1": 1.0,
+    "recall_at_2": 1.0,
+    "mrr": 1.0
+   },
+   "INC-002": {
+    "n": 9,
+    "precision_at_1": 0.6667,
+    "recall_at_2": 1.0,
+    "mrr": 0.8333
+   },
+   "INC-003": {
+    "n": 6,
+    "precision_at_1": 1.0,
+    "recall_at_2": 1.0,
+    "mrr": 1.0
+   },
+   "INC-004": {
+    "n": 5,
+    "precision_at_1": 1.0,
+    "recall_at_2": 1.0,
+    "mrr": 1.0
+   }
+  },
+  "rows": [
+   {
+    "incident_id": "INC-001",
+    "query": "connection_pool_exhaustion db_pool_timeout",
+    "family": "connection_pool_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "error_rate_pct 16% checkout-api",
+    "family": "disk_exhaustion",
+    "rank": 2
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "dependency_failure db_query_latency_p95_ms",
+    "family": "dependency_failure",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-001",
+    "query": "connection pool exhaustion db_pool_wait_ms",
+    "family": "connection_pool_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "disk_exhaustion No space left on device",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "dependency_failure orders-db latency",
+    "family": "dependency_failure",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "deployment_regression checkout-api KeyError shipping_tier",
+    "family": "deployment_regression",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "disk_exhaustion",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "checkout-api 500 error rollback",
+    "family": "deployment_regression",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-001",
+    "query": "connection_pool_exhaustion db_pool_timeout",
+    "family": "connection_pool_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "error_rate_pct 16% checkout-api",
+    "family": "disk_exhaustion",
+    "rank": 2
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "dependency_failure db_query_latency_p95_ms",
+    "family": "dependency_failure",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-001",
+    "query": "connection pool exhaustion db_pool_wait_ms",
+    "family": "connection_pool_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "disk_exhaustion No space left on device",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "dependency_failure orders-db slow",
+    "family": "dependency_failure",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "deployment_regression checkout-api KeyError shipping_tier",
+    "family": "deployment_regression",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "disk_exhaustion No space left on device",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-001",
+    "query": "connection_pool_exhaustion db_pool_timeout",
+    "family": "connection_pool_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "error_rate_pct 16% checkout-api",
+    "family": "disk_exhaustion",
+    "rank": 2
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "dependency_failure db_query_latency_p95_ms",
+    "family": "dependency_failure",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-001",
+    "query": "connection pool exhaustion db_pool_wait_ms",
+    "family": "connection_pool_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "disk_exhaustion No space left on device",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-003",
+    "query": "dependency_failure orders-db slow",
+    "family": "dependency_failure",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "deployment_regression checkout-api KeyError shipping_tier",
+    "family": "deployment_regression",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-002",
+    "query": "disk_exhaustion No space left on device",
+    "family": "disk_exhaustion",
+    "rank": 1
+   },
+   {
+    "incident_id": "INC-004",
+    "query": "500 rollback",
+    "family": "deployment_regression",
+    "rank": 1
+   }
+  ],
+  "source": "evaluation/results/20261202T080618Z_v2_real-provider.json"
+ }
+}
