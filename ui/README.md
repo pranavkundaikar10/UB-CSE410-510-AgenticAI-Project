@@ -42,7 +42,9 @@ TRIAGE_IMAGE=triage:latest python3 ui/server.py
 
 - **Run**: workflow graph, budget meters, one row per trace event, and the report.
 - **Evidence**: baseline results, failure budget, and the v1 vs v2 comparison.
-- **Guardrails**: a plain list of what the guardrails handle.
+- **Guardrails**: `src/triage/guardrails.py` with its real line numbers and jump links to the
+  main parts. `/api/source` serves only that file, takes no parameters, and returns
+  "Source file not found" when it is missing.
 
 ## Tests
 

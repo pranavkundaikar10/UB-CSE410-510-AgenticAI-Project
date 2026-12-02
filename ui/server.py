@@ -36,6 +36,8 @@ LOGS_DIR = ROOT / "logs"
 EVAL_TRACES_DIR = ROOT / "evaluation" / "traces"
 MANIFEST_PATH = ROOT / "fixtures" / "manifest.json"
 ENV_FILE = ROOT / ".env"
+GUARDRAILS_SOURCE = ROOT / "src" / "triage" / "guardrails.py"
+JUMP_NAMES = ("check_request_scope", "REFUSALS", "INJECTION_PATTERNS", "UNTRUSTED_PREAMBLE", "check_tool_call")
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -107,6 +109,36 @@ def resolve_trace(trace_id: str) -> Path | None:
     if trace_id not in {item["id"] for item in list_traces()}:
         return None
     return (ROOT / trace_id).resolve()
+
+
+def _jump_line(lines: list[str], name: str) -> int | None:
+    """1-based line of the definition of `name`, else its first whole-word use, else None."""
+    word = re.compile(rf"\b{re.escape(name)}\b")
+    definition = re.compile(rf"^(?:async\s+)?(?:def|class)\s+{re.escape(name)}\b|^{re.escape(name)}\s*[:=]")
+    for number, line in enumerate(lines, start=1):
+        if definition.match(line):
+            return number
+    for number, line in enumerate(lines, start=1):
+        if word.search(line):
+            return number
+    return None
+
+
+def source_payload(path: Path = GUARDRAILS_SOURCE) -> dict[str, Any]:
+    """The guardrails source exactly as it is on disk, plus jump targets. Always this one file."""
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {"name": GUARDRAILS_SOURCE.name, "found": False}
+    lines = text.split("\n")
+    if text.endswith("\n"):
+        lines.pop()
+    jumps = []
+    for name in JUMP_NAMES:
+        number = _jump_line(lines, name)
+        if number is not None:
+            jumps.append({"name": name, "line": number})
+    return {"name": GUARDRAILS_SOURCE.name, "found": True, "text": text, "jumps": jumps}
 
 
 def replay_payload(path: Path) -> dict[str, Any]:
@@ -295,6 +327,11 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"error": "unknown results file"}, 404)
                 else:
                     self._json(view)
+            elif url.path == "/api/source":
+                if url.query:
+                    self._json({"error": "no parameters accepted"}, 400)
+                else:
+                    self._json(source_payload())
             elif url.path == "/api/evidence":
                 self._json(evidence.load_evidence())
             elif url.path == "/api/llm-check":

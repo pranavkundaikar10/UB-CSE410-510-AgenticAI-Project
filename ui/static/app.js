@@ -943,6 +943,92 @@ async function loadEvidence() {
   root.replaceChildren(h("div", { class: "ev-grid" }, header, budgetCard, caseTable, compareCard));
 }
 
+/* ------------------------------------------------------------------ guardrails tab */
+const PY_KEYWORDS = new Set(("and as assert async await break class continue def del elif else except finally for " +
+  "from global if import in is lambda nonlocal not or pass raise return try while with yield match case").split(" "));
+const PY_CONSTANTS = new Set(["True", "False", "None", "self"]);
+const PY_TOKEN = new RegExp([
+  /(#[^\n]*)/.source,                                                   // 1 comment
+  /([rRbBuUfF]{0,2}(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)))/.source,     // 2 triple string
+  /([rRbBuUfF]{0,2}(?:"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?))/.source, // 3 string
+  /([A-Za-z_]\w*)/.source,                                              // 4 name
+  /(\d[\d_]*(?:\.\d+)?)/.source,                                        // 5 number
+].join("|"), "g");
+
+// Split Python source into lines of {text, cls} tokens. Tokens may span lines (docstrings),
+// so line breaks are only taken from the text itself: line N here is line N of the file.
+function tokenizeLines(text) {
+  const lines = [[]];
+  let afterDef = false;
+  const push = (chunk, cls) => {
+    chunk.split("\n").forEach((part, i) => {
+      if (i > 0) lines.push([]);
+      if (part) lines[lines.length - 1].push({ text: part, cls });
+    });
+  };
+  let last = 0;
+  PY_TOKEN.lastIndex = 0;
+  for (let m = PY_TOKEN.exec(text); m; m = PY_TOKEN.exec(text)) {
+    if (m.index > last) push(text.slice(last, m.index), null);
+    let cls = null;
+    if (m[1] !== undefined) cls = "tok-com";
+    else if (m[2] !== undefined || m[3] !== undefined) cls = "tok-str";
+    else if (m[4] !== undefined) {
+      if (afterDef) cls = "tok-def";
+      else if (PY_KEYWORDS.has(m[4])) cls = "tok-kw";
+      else if (PY_CONSTANTS.has(m[4])) cls = "tok-const";
+    } else if (m[5] !== undefined) cls = "tok-num";
+    afterDef = m[4] === "def" || m[4] === "class";
+    push(m[0], cls);
+    last = PY_TOKEN.lastIndex;
+  }
+  if (last < text.length) push(text.slice(last), null);
+  if (text.endsWith("\n")) lines.pop();
+  return lines;
+}
+
+let sourceLoaded = false;
+
+function jumpToLine(n) {
+  const row = document.getElementById(`src-L${n}`);
+  if (!row) return;
+  const view = $("#src-view");
+  view.scrollIntoView({ block: "nearest" });
+  view.scrollTop += row.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 3;
+  view.scrollLeft = 0;
+  row.classList.remove("flash");
+  void row.offsetWidth;
+  row.classList.add("flash");
+  clearTimeout(row._flash);
+  row._flash = setTimeout(() => row.classList.remove("flash"), 1800);
+}
+
+async function loadSource() {
+  if (sourceLoaded) return;
+  const view = $("#src-view");
+  const jumps = $("#src-jumps");
+  let data;
+  try {
+    data = await getJSON("/api/source");
+  } catch (err) {
+    view.replaceChildren(h("div", { class: "empty", text: `Could not load the source: ${err.message}` }));
+    return;
+  }
+  sourceLoaded = true;
+  if (!data.found) {
+    jumps.replaceChildren();
+    view.replaceChildren(h("div", { class: "empty", text: "Source file not found" }));
+    return;
+  }
+  const lines = tokenizeLines(data.text);
+  const rows = lines.map((tokens, i) => h("div", { class: "src-line", id: `src-L${i + 1}` },
+    h("span", { class: "ln", text: String(i + 1) }),
+    h("span", { class: "code" }, tokens.map((t) => (t.cls ? h("span", { class: t.cls, text: t.text }) : t.text)))));
+  view.replaceChildren(h("div", { class: "src-lines" }, rows));
+  jumps.replaceChildren(...data.jumps.filter((j) => j.line <= lines.length).map((j) =>
+    h("button", { type: "button", class: "src-jump", title: `Line ${j.line}`, onclick: () => jumpToLine(j.line) }, j.name)));
+}
+
 /* ------------------------------------------------------------------ tabs and boot */
 const TABS = ["run", "evidence", "guardrails"];
 
@@ -954,6 +1040,7 @@ function showTab(name) {
   }
   for (const panel of document.querySelectorAll(".tab-panel")) panel.hidden = panel.id !== `tab-${name}`;
   if (name === "evidence") loadEvidence();
+  if (name === "guardrails") loadSource();
   if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
 }
 

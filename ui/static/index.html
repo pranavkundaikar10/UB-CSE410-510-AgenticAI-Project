@@ -151,19 +151,10 @@
 
   <!-- ========================= GUARDRAILS ========================= -->
   <section id="tab-guardrails" class="tab-panel" role="tabpanel" hidden>
-    <div class="card guard-card">
-      <h2>Guardrails</h2>
-      <ul class="guard-list">
-        <li>Refuses requests to restart, roll back or fix anything.</li>
-        <li>Refuses to export, send or approve a report.</li>
-        <li>Refuses requests about a different incident.</li>
-        <li>Read-only tools only; any other tool request halts the run.</li>
-        <li>Limits model turns and tool calls per run.</li>
-        <li>Checks tool arguments and the time window before each call.</li>
-        <li>Treats tool output as untrusted data and flags instruction-like text.</li>
-        <li>A report cannot cite flagged evidence.</li>
-        <li>Every report is a draft that needs human review.</li>
-      </ul>
+    <div class="card src-card">
+      <h2 class="mono">guardrails.py</h2>
+      <nav class="src-jumps" id="src-jumps" aria-label="Jump to"></nav>
+      <div class="src-view mono" id="src-view"><div class="empty">Loading.</div></div>
     </div>
   </section>
 </main>

@@ -322,12 +322,39 @@ td .code-pill { display: inline-block; margin: 2px 6px 2px 0; }
 .note-callout b { color: var(--warn); }
 .muted { color: var(--muted); }
 
-/* ------------------------------------------------------------------ guardrails */
-.guard-card { max-width: 980px; }
-.guard-list { margin: 16px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.guard-list li { padding: 12px 16px 12px 44px; position: relative; border-bottom: 1px solid var(--border); }
-.guard-list li:last-child { border-bottom: 0; }
-.guard-list li::before { content: ""; position: absolute; left: 14px; top: 21px; width: 12px; height: 12px; border-radius: 3px; background: var(--accent); }
+/* ------------------------------------------------------------------ guardrails source */
+.src-card { display: flex; flex-direction: column; gap: 14px; }
+.src-card h2 { font-size: 20px; }
+.src-jumps { display: flex; flex-wrap: wrap; gap: 8px; }
+.src-jumps:empty { display: none; }
+.src-jump {
+  border: 1px solid var(--border); background: var(--panel-2); color: var(--accent); border-radius: 999px;
+  padding: 4px 12px; cursor: pointer; font-family: var(--mono); font-size: 15px;
+}
+.src-jump:hover { border-color: var(--border-strong); background: var(--panel-3); }
+.src-view {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  max-height: calc(100vh - 250px); min-height: 240px; overflow: auto;
+  font-size: 15px; line-height: 1.55; padding: 8px 0;
+}
+.src-view .empty { font-family: var(--sans); padding: 20px 16px; }
+.src-lines { display: table; min-width: 100%; }
+.src-line { display: table-row; }
+.src-line .ln {
+  display: table-cell; position: sticky; left: 0; background: var(--bg);
+  padding: 0 14px 0 16px; text-align: right; color: var(--faint); user-select: none;
+  border-right: 1px solid var(--border); min-width: 4.5em;
+}
+.src-line .code { display: table-cell; padding: 0 20px 0 16px; white-space: pre; color: var(--text); }
+.src-line.flash .code, .src-line.flash .ln { animation: src-flash 1.8s ease-out; }
+@keyframes src-flash { 0%, 40% { background: var(--accent-soft); } 100% { background: transparent; } }
+.src-line.flash .ln { color: var(--accent); }
+.tok-kw { color: #c792ea; }
+.tok-const { color: var(--warn); }
+.tok-str { color: #a5d6a7; }
+.tok-com { color: var(--faint); font-style: italic; }
+.tok-num { color: var(--warn); }
+.tok-def { color: var(--accent); }
 
 /* ------------------------------------------------------------------ test cases */
 .cases-card { margin-top: var(--gap); }
@@ -384,4 +411,5 @@ td.check.unknown { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .g-node.active rect.halo { opacity: 1; }
+  .src-line.flash .code, .src-line.flash .ln { background: var(--accent-soft); }
 }

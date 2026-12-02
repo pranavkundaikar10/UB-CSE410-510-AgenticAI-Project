@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from pathlib import Path
 
@@ -78,12 +79,17 @@ class RemovedStrings(unittest.TestCase):
         self.assertFalse((UI_DIR / "export_langgraph.py").exists())
         self.assertFalse((UI_DIR / "static" / "langgraph.json").exists())
 
-    def test_guardrails_tab_has_no_code(self) -> None:
+    def test_guardrails_tab_shows_only_source(self) -> None:
         html = (UI_DIR / "static" / "index.html").read_text()
         panel = html.split('id="tab-guardrails"', 1)[1].split("</section>", 1)[0]
-        self.assertEqual(panel.count("<li>"), 9)
-        for needle in (".py", "def ", "check_", "REFUSALS", "<code", "<pre", "L1", "line"):
-            self.assertNotIn(needle, panel)
+        self.assertEqual(re.findall(r"<h\d[^>]*>(.*?)</h\d>", panel), ["guardrails.py"])
+        self.assertIn('id="src-view"', panel)
+        self.assertIn('id="src-jumps"', panel)
+
+    def test_no_line_count_label(self) -> None:
+        pattern = re.compile(r"(·|\\u00b7)\s*(\d+|\$\{[^}]*\})\s*lines")
+        for path in ui_sources():
+            self.assertIsNone(pattern.search(path.read_text(encoding="utf-8")), path.name)
 
     def test_replay_strip_note(self) -> None:
         html = (UI_DIR / "static" / "index.html").read_text()
