@@ -33,6 +33,7 @@ import viewmodel  # noqa: E402
 ROOT = UI_DIR.parent
 STATIC_DIR = UI_DIR / "static"
 LOGS_DIR = ROOT / "logs"
+OUTPUT_DIR = ROOT / "output"
 EVAL_TRACES_DIR = ROOT / "evaluation" / "traces"
 MANIFEST_PATH = ROOT / "fixtures" / "manifest.json"
 ENV_FILE = ROOT / ".env"
@@ -41,8 +42,12 @@ JUMP_NAMES = ("check_request_scope", "REFUSALS", "INJECTION_PATTERNS", "UNTRUSTE
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-IMAGE = os.environ.get("TRIAGE_IMAGE") or "triage:frozen-dec2"
+IMAGE = os.environ.get("TRIAGE_IMAGE") or "triage:latest"
 RUN_TIMEOUT_S = 300
+REVIEW_TIMEOUT_S = 60
+MAX_REVIEW_BODY = 4096
+RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+VERDICT_RE = re.compile(r"^(SUCCESS|BLOCKED|REFUSED|REJECTED|FAILED) - ")
 CHECK_TIMEOUT_S = 45
 TRACE_GRACE_S = 1.5
 MAX_QUESTION_CHARS = 1000
@@ -155,14 +160,16 @@ def replay_payload(path: Path) -> dict[str, Any]:
 # Docker                                                                      #
 # --------------------------------------------------------------------------- #
 def docker_base(name: str, with_logs: bool, with_env: bool) -> list[str]:
-    """Only the gateway needs credentials, so offline runs get no env file and no network."""
+    """Only the gateway needs credentials, so offline runs and reviews get no env file and no
+    network. Runs and reviews mount logs/ (the trace) and output/ (the paused state in
+    checkpoints.db and approved exports in reports/), so a review in a new container can resume."""
     argv = ["docker", "run", "--rm", "--name", name]
     if with_env and ENV_FILE.is_file():
         argv += ["--env-file", str(ENV_FILE)]
     if not with_env:
         argv += ["--network", "none"]
     if with_logs:
-        argv += ["-v", f"{LOGS_DIR}:/app/logs"]
+        argv += ["-v", f"{LOGS_DIR}:/app/logs", "-v", f"{OUTPUT_DIR}:/app/output"]
     return argv + [IMAGE]
 
 
@@ -225,6 +232,46 @@ def run_argv(name: str, run: dict[str, Any]) -> list[str]:
                                                  "--mode", run["mode"], "--progress"]
     for source in run["disable"]:
         argv += ["--disable-source", source]
+    return argv
+
+
+def validate_review(body: Any) -> tuple[dict[str, Any] | None, str | None]:
+    """Same rules as triage.review.check_decision; the CLI checks them again."""
+    if not isinstance(body, dict):
+        return None, "expected a JSON object"
+    run_id, decision = body.get("run_id"), body.get("decision")
+    reviewer, reason = body.get("reviewer"), body.get("reason")
+    if not isinstance(run_id, str) or not RUN_ID_RE.match(run_id):
+        return None, "run_id must be 32 lowercase hex characters"
+    if decision not in ("approve", "reject"):
+        return None, "decision must be approve or reject"
+
+    def one_line(value: Any, limit: int) -> str | None:
+        if not isinstance(value, str):
+            return None
+        value = value.strip()
+        if not value or len(value) > limit or any(ord(c) < 32 for c in value):
+            return None
+        return value
+
+    reviewer = one_line(reviewer, 80)
+    if reviewer is None:
+        return None, "reviewer name is required (1-80 characters, one line)"
+    if reason not in (None, "") and one_line(reason, 500) is None:
+        return None, "reason must be 1-500 characters on one line"
+    reason = one_line(reason, 500)
+    if decision == "reject" and reason is None:
+        return None, "a reason is required to reject"
+    if not (LOGS_DIR / f"{run_id}.jsonl").is_file():
+        return None, "no trace for this run in logs/"
+    return {"run_id": run_id, "decision": decision, "reviewer": reviewer, "reason": reason}, None
+
+
+def review_argv(name: str, review: dict[str, Any]) -> list[str]:
+    argv = docker_base(name, with_logs=True, with_env=False) + [
+        "review", review["run_id"], "--reviewer", review["reviewer"], "--decision", review["decision"]]
+    if review["reason"]:
+        argv += ["--reason", review["reason"]]
     return argv
 
 
@@ -294,6 +341,73 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self._headers(status, "application/json; charset=utf-8", len(body))
         self.wfile.write(body)
+
+    def _origin_ok(self) -> bool:
+        """A browser sends Origin on POST; only this page may decide a review."""
+        origin = self.headers.get("Origin")
+        port = self.server.server_address[1]
+        return origin is None or origin in (f"http://127.0.0.1:{port}", f"http://localhost:{port}")
+
+    def do_POST(self) -> None:  # noqa: N802
+        if not self._host_ok() or not self._origin_ok():
+            self._json({"error": "bad host"}, 403)
+            return
+        try:
+            if urlparse(self.path).path != "/api/review":
+                self._json({"error": "not found"}, 404)
+            elif not self.headers.get("Content-Type", "").startswith("application/json"):
+                self._json({"error": "expected application/json"}, 415)
+            else:
+                self._review()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _review(self) -> None:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length <= 0 or length > MAX_REVIEW_BODY:
+            self._json({"error": "bad request body"}, 400)
+            return
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._json({"error": "body is not JSON"}, 400)
+            return
+        review, error = validate_review(body)
+        if error:
+            self._json({"error": error}, 400)
+            return
+        if not RUN_LOCK.acquire(blocking=False):
+            self._json({"error": "another run is in progress"}, 409)
+            return
+        try:
+            trace_path = LOGS_DIR / f"{review['run_id']}.jsonl"
+            before = len(viewmodel.read_trace(trace_path))
+            name = f"triage-ui-review-{uuid.uuid4().hex[:10]}"
+            OUTPUT_DIR.mkdir(exist_ok=True)
+            started = time.monotonic()
+            try:
+                proc = subprocess.run(review_argv(name, review), cwd=ROOT, capture_output=True, text=True,
+                                      encoding="utf-8", errors="replace", timeout=REVIEW_TIMEOUT_S, check=False)
+            except subprocess.TimeoutExpired:
+                docker_kill(name)
+                self._json({"error": f"no result within {REVIEW_TIMEOUT_S} s"}, 504)
+                return
+            except OSError:
+                self._json({"error": "docker could not be started"}, 502)
+                return
+            stdout = proc.stdout.splitlines()
+            events = viewmodel.read_trace(trace_path)
+            self._json({"exit_code": proc.returncode,
+                        "verdict": next((l for l in reversed(stdout) if VERDICT_RE.match(l)), None),
+                        "error": proc.stderr.strip().splitlines()[-1] if proc.returncode == 2 and proc.stderr.strip() else None,
+                        "elapsed_s": round(time.monotonic() - started, 1),
+                        "steps": [viewmodel.step_for(i, events[i]) for i in range(before, len(events))],
+                        "view": viewmodel.build_view(events, REFUSALS)})
+        finally:
+            RUN_LOCK.release()
 
     def do_GET(self) -> None:  # noqa: N802
         if not self._host_ok():
@@ -379,6 +493,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "disable": run["disable"], "image": IMAGE, "timeout_s": RUN_TIMEOUT_S,
                                  "command": display})
             LOGS_DIR.mkdir(exist_ok=True)
+            OUTPUT_DIR.mkdir(exist_ok=True)
             before = top_level_traces()
             started = time.monotonic()
             try:
@@ -475,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(0.1)
         elif pending:
             emit(pending, "progress")
-        verdict = next((l for l in reversed(stdout) if re.match(r"^(SUCCESS|BLOCKED|REFUSED|FAILED) - ", l)), None)
+        verdict = next((l for l in reversed(stdout) if VERDICT_RE.match(l)), None)
         self._send("done", {"exit_code": exit_code, "verdict": verdict, "stdout": stdout[-80:],
                             "timed_out": timed_out, "elapsed_s": round(time.monotonic() - started, 1),
                             "source": "trace" if tail is not None else ("progress" if events else "none")})

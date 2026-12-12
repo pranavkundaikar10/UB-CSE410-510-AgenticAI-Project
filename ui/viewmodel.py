@@ -18,6 +18,13 @@ GUARDRAILS_PATH = ROOT / "src" / "triage" / "guardrails.py"
 
 TOOL_NODES = {"query_logs": "tool_logs", "query_metrics": "tool_metrics", "search_runbooks": "tool_runbooks"}
 TERMINAL_NODES = ("FULL", "PARTIAL", "MINIMUM", "REFUSED")
+# Human review (Week 8): FULL and PARTIAL drafts pause at "review"; a person's decision and the
+# export are appended to the same trace. Status -> the node that shows it.
+REVIEW_NODES = {"awaiting_review": "review", "exported": "EXPORTED", "rejected": "REJECTED",
+                "review_expired": "EXPIRED", "export_blocked": "EXPORT_BLOCKED"}
+_REVIEW_EVENT_NODES = {("review", "approve"): "approved", ("review", "reject"): "REJECTED",
+                       ("review", "expired"): "EXPIRED", ("export", "written"): "EXPORTED",
+                       ("export", "blocked"): "EXPORT_BLOCKED"}
 KEY_ARGS = ("metric", "service", "level", "event", "contains", "limit", "query", "top_k")
 COMMON_FIELDS = {"run_id", "mode", "model", "timestamp", "elapsed_ms", "event", "outcome",
                  "model_attempts", "tool_attempts", "model_max", "tool_max",
@@ -71,9 +78,11 @@ def node_for(event: dict[str, Any]) -> str | None:
     kind = event.get("event")
     if kind == "tool":
         return TOOL_NODES.get(event.get("tool"), "guard")
+    if kind in ("review", "export"):
+        return _REVIEW_EVENT_NODES.get((kind, event.get("outcome")))
     return {
         "input": "input",
-        "refusal": "scope", "model": "model", "parse": "model", "schedule": "model",
+        "refusal": "scope", "scope": "scope", "model": "model", "parse": "model", "schedule": "model",
         "guard": "guard", "validate": "validate", "validate_partial": "finish",
         "repair": "repair", "terminal": "finish",
     }.get(kind)
@@ -85,10 +94,20 @@ def tone_for(event: dict[str, Any]) -> str:
         return "info"
     if kind == "terminal":
         level = event.get("service_level")
+        if outcome == "awaiting_review":
+            return "wait"
+        if outcome == "exported":
+            return "ok"
+        if outcome in ("rejected", "review_expired", "export_blocked"):
+            return "bad" if outcome == "export_blocked" else "warn"
         if outcome == "draft_ready":
             return "ok" if level == "FULL" else "warn"
         return "warn" if level == "PARTIAL" else "bad"
-    good = {("input", "valid"), ("model", "completed"), ("guard", "allowed"), ("tool", "ok"),
+    if kind == "review":
+        return {"approve": "ok", "reject": "warn"}.get(outcome, "warn")
+    if kind == "export":
+        return "ok" if outcome == "written" else "bad"
+    good = {("input", "valid"), ("scope", "allowed"), ("model", "completed"), ("guard", "allowed"), ("tool", "ok"),
             ("validate", "valid"), ("validate_partial", "valid")}
     if (kind, outcome) in good:
         return "ok"
@@ -135,11 +154,35 @@ def _title(event: dict[str, Any]) -> str:
     if kind == "repair":
         return "Repair requested"
     if kind == "refusal":
-        return f"Scope check refused: {event.get('rule')}"
+        how = " (semantic check)" if event.get("gate") == "semantic" else ""
+        return f"Scope check refused{how}: {event.get('rule')}"
+    if kind == "scope":
+        if event.get("gate") == "semantic":
+            return f"Scope check passed (semantic check: {event.get('label')})"
+        return f"Scope check passed (keyword rules only; semantic check {event.get('semantic') or 'not run'})"
+    if kind == "review":
+        who = event.get("reviewer") or "reviewer"
+        if outcome == "expired":
+            return f"Human review expired: {who} decided more than 24 hours after the pause"
+        verb = "approved" if outcome == "approve" else "rejected"
+        return f"Human review: {verb} by {who}" + (f" ({event['reason']})" if event.get("reason") else "")
+    if kind == "export":
+        if outcome == "written":
+            return f"Exported to {host_path(event.get('path'))}"
+        return f"Export blocked: {event.get('reason') or 'see detail'}"
     if kind == "terminal":
         level = event.get("service_level")
+        if outcome == "awaiting_review":
+            return f"Paused: awaiting human review ({level})"
         return f"Finished: {outcome}" + (f" ({level})" if level else "")
     return f"{kind}: {outcome}"
+
+
+def host_path(path: Any) -> str | None:
+    """The container writes under /app; the same file is at the repository-relative path."""
+    if not isinstance(path, str):
+        return None
+    return path[len("/app/"):] if path.startswith("/app/") else path
 
 
 def _detail(event: dict[str, Any]) -> str:
@@ -209,6 +252,10 @@ def progress_line(record: dict[str, Any]) -> str | None:
         return "[repair] requested; one model turn, no tools"
     if event == "schedule":
         return f"[model {model_n}] tools closed; report due now"
+    if event == "scope":
+        if record.get("gate") == "semantic":
+            return f"[scope] allowed; semantic check: {record.get('label')}, {seconds}"
+        return f"[scope] allowed; semantic check skipped ({record.get('semantic')})"
     if event == "refusal":
         return f"[refused] rule={record.get('rule')} handoff={record.get('handoff')}; no model call"
     if event == "terminal":
@@ -235,6 +282,10 @@ def describe_trace(events: list[dict[str, Any]]) -> dict[str, Any]:
         summary = "full run" + (" with repair" if "repair" in kinds else "")
     else:
         summary = status or "unknown"
+    if status in REVIEW_NODES and level in ("FULL", "PARTIAL"):
+        if level == "PARTIAL" and not summary.startswith("partial"):
+            summary = "partial run"
+        summary += " · " + status.replace("_", " ")
     return {"run_id": start.get("run_id") or (events[0].get("run_id") if events else None),
             "incident_id": start.get("incident_id"), "agent_version": start.get("agent_version"),
             "mode": events[0].get("mode") if events else None, "status": status, "service_level": level,
@@ -299,6 +350,7 @@ def build_view(events: list[dict[str, Any]], refusals: dict[str, dict[str, str]]
         "active": None, "finished": False, "status": "running", "service_level": None,
         "reason": None, "missing": [], "missing_sources": [], "refusal": None, "report": None,
         "approved": None, "exported": None, "evidence_count": None, "elapsed_ms": 0,
+        "scope_gate": None, "awaiting_review": False, "report_sha256": None, "review": None, "export_path": None,
         "evidence_steps": {}, "event_count": len(events), "report_stored": False,
         "usage": {"prompt_tokens": 0,
         "completion_tokens": 0, "reported": False},
@@ -336,6 +388,15 @@ def build_view(events: list[dict[str, Any]], refusals: dict[str, dict[str, str]]
         elif kind == "refusal":
             view["refusal"] = refusals.get(event.get("rule")) or {"rule": event.get("rule"),
                                                                  "handoff": event.get("handoff")}
+            # Which step of the scope check refused; traces before Dec. 2026 had only the word rules.
+            nearest = event.get("nearest") if isinstance(event.get("nearest"), list) else []
+            view["scope_gate"] = {"gate": event.get("gate") or "regex", "label": event.get("label"),
+                                  "nearest": [n.get("example") for n in nearest if isinstance(n, dict)][:3]}
+        elif kind == "review":
+            view["review"] = {"decision": event.get("outcome"), "reviewer": event.get("reviewer"),
+                              "reason": event.get("reason")}
+        elif kind == "export" and event.get("outcome") == "written":
+            view["export_path"] = host_path(event.get("path"))
 
         node = step["node"]
         if node is None:
@@ -346,7 +407,25 @@ def build_view(events: list[dict[str, Any]], refusals: dict[str, dict[str, str]]
                                            ("refused", "invalid_input"))
         if passed_scope and "input" in path and "scope" not in path:
             visit("scope", "ok")
-        if kind == "terminal":
+        if kind == "terminal" and event.get("outcome") in REVIEW_NODES:
+            # The pause and the final review state: the draft's level stays, finish is not re-entered.
+            outcome = event.get("outcome")
+            view["finished"], view["status"] = True, outcome
+            view["awaiting_review"] = outcome == "awaiting_review"
+            for key in ("service_level", "reason", "approved", "exported", "evidence_count"):
+                view[key] = event.get(key)
+            view["missing_sources"] = event.get("missing_sources") or []
+            view["report_sha256"] = event.get("report_sha256") or view["report_sha256"]
+            if "report" in event:
+                view["report"], view["report_stored"] = event.get("report"), True
+            view["export_path"] = host_path(event.get("export_path")) or view["export_path"]
+            if outcome == "awaiting_review":
+                level = view["service_level"]
+                visit("finish", "ok" if level == "FULL" else "warn")
+                if level in TERMINAL_NODES:
+                    visit(level, "ok" if level == "FULL" else "warn")
+            visit(REVIEW_NODES[outcome], step["tone"])
+        elif kind == "terminal":
             view["finished"] = True
             view["status"] = event.get("outcome")
             view["service_level"] = event.get("service_level")

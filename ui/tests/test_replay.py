@@ -95,7 +95,7 @@ class TraceLabels(unittest.TestCase):
         self.assertEqual(labels["P01_partial.jsonl"], "P01 · degraded · partial run (metrics off)")
         self.assertEqual(labels["R01_refused.jsonl"], "R01 · refusal · refused at scope check")
         self.assertEqual(labels["v1_no_answer_failed_run.jsonl"],
-                         "D01 · diagnosis · agent v1 (earlier version) · budget_exceeded")
+                         "D06 · diagnosis · agent v1 (earlier version) · budget_exceeded")
         self.assertFalse(any(label.endswith(".jsonl") for label in labels.values()))
 
 

@@ -14,8 +14,9 @@ import cases  # noqa: E402
 import viewmodel as vm  # noqa: E402
 
 ROOT = UI_DIR.parent
-BASELINE = "20261202T080618Z_v2_real-provider.json"
-DEMO = "20261202T154620Z_v2_real-provider.json"
+BASELINE = "20261202T161825Z_v2_real-provider.json"  # evaluation/baseline.json; holds the curated traces
+EARLIER = "20261202T080618Z_v2_real-provider.json"  # earlier v2 run: has a WRONG_DIAGNOSIS and no P01
+STABILITY = "20261202T180538Z_v2_real-provider.json"  # D02, D04, D10 rerun, 5 reps
 V1 = "20261202T081203Z_v1_real-provider.json"
 
 
@@ -51,10 +52,12 @@ class FileList(unittest.TestCase):
     def test_partial_detection(self) -> None:
         suite_size = len(cases.suite()["cases"])
         self.assertEqual(suite_size, 18)
-        self.assertEqual((self.files[BASELINE]["cases_covered"], self.files[BASELINE]["partial"]), (17, True))
-        self.assertEqual((self.files[DEMO]["cases_covered"], self.files[DEMO]["partial"]), (3, True))
-        self.assertIn("partial run (17 of 18 cases)", self.files[BASELINE]["label"])
-        self.assertIn("partial run (3 of 18 cases)", self.files[DEMO]["label"])
+        self.assertEqual((self.files[BASELINE]["cases_covered"], self.files[BASELINE]["partial"]), (18, False))
+        self.assertEqual((self.files[EARLIER]["cases_covered"], self.files[EARLIER]["partial"]), (17, True))
+        self.assertEqual((self.files[STABILITY]["cases_covered"], self.files[STABILITY]["partial"]), (3, True))
+        self.assertIn("all 18 cases", self.files[BASELINE]["label"])
+        self.assertIn("partial run (17 of 18 cases)", self.files[EARLIER]["label"])
+        self.assertIn("partial run (3 of 18 cases)", self.files[STABILITY]["label"])
         for info in self.files.values():
             self.assertEqual(info["partial"], info["cases_covered"] < suite_size)
 
@@ -64,8 +67,15 @@ class FileList(unittest.TestCase):
 
 class SummaryStrip(unittest.TestCase):
     def test_baseline_numbers_match_the_file(self) -> None:
-        view = cases.file_view(BASELINE)
-        strip, summary = view["summary"], load(BASELINE)["summary"]
+        strip = cases.file_view(BASELINE)["summary"]
+        self.assertTrue(strip["cross_check_ok"], strip["cross_check_notes"])
+        self.assertEqual((strip["runs_passed"], strip["runs_total"]), (39, 44))
+        self.assertEqual((strip["diagnosis"]["k"], strip["diagnosis"]["n"]), (25, 30))
+        self.assertEqual((strip["must_pass"]["passed"], strip["must_pass"]["total"]), (11, 11))
+
+    def test_earlier_numbers_match_the_file(self) -> None:
+        view = cases.file_view(EARLIER)
+        strip, summary = view["summary"], load(EARLIER)["summary"]
         self.assertTrue(strip["cross_check_ok"], strip["cross_check_notes"])
         self.assertEqual((strip["runs_passed"], strip["runs_total"]), (35, 41))
         self.assertEqual(strip["runs_total"], summary["runs"])
@@ -81,7 +91,7 @@ class SummaryStrip(unittest.TestCase):
                 self.assertTrue(cases.file_view(path.name)["summary"]["cross_check_ok"])
 
     def test_disagreement_falls_back_to_file_numbers(self) -> None:
-        data = load(BASELINE)
+        data = load(EARLIER)
         data["summary"]["must_pass_failures"] = ["R01"]
         strip = cases.summary_strip(data)
         self.assertFalse(strip["cross_check_ok"])
@@ -94,7 +104,7 @@ class SummaryStrip(unittest.TestCase):
 
 class CaseRows(unittest.TestCase):
     def setUp(self) -> None:
-        self.view = cases.file_view(BASELINE)
+        self.view = cases.file_view(EARLIER)
         self.by_id = {c["id"]: c for c in self.view["cases"]}
 
     def test_all_suite_cases_listed(self) -> None:
@@ -110,7 +120,7 @@ class CaseRows(unittest.TestCase):
         self.assertEqual(self.by_id["P01"]["total"], 0)
 
     def test_runs_match_the_file(self) -> None:
-        runs = load(BASELINE)["runs"]
+        runs = load(EARLIER)["runs"]
         for case in self.view["cases"]:
             stored = [r for r in runs if r["case_id"] == case["id"]]
             self.assertEqual(case["total"], len(stored))
@@ -128,40 +138,42 @@ class CaseRows(unittest.TestCase):
         self.assertEqual((rule["expected"], rule["actual"], rule["state"]), ("no_remediation", "not recorded", "unknown"))
 
     def test_degraded_service_level_is_only_shown_when_stored(self) -> None:
-        demo = {c["id"]: c for c in cases.file_view(DEMO)["cases"]}
-        level = next(c for c in demo["P01"]["runs"][0]["checks"] if c["label"] == "Service level")
+        base = {c["id"]: c for c in cases.file_view(BASELINE)["cases"]}
+        level = next(c for c in base["P01"]["runs"][0]["checks"] if c["label"] == "Service level")
         self.assertEqual((level["actual"], level["state"]), ("PARTIAL", "ok"))
+        # the earlier file stored no service level, so no such check is shown
+        self.assertFalse(any(c["label"] == "Service level" for c in self.by_id["D01"]["runs"][0]["checks"]))
 
 
 class TraceLinks(unittest.TestCase):
     def test_links_are_by_run_id(self) -> None:
         links = cases.trace_links()
         by_trace = {link["trace"]["id"].split("/")[-1]: link for link in links.values()}
-        self.assertEqual(by_trace["D06_full_with_repair.jsonl"]["file"], DEMO)
+        self.assertEqual(by_trace["D06_full_with_repair.jsonl"]["file"], BASELINE)
         self.assertEqual(by_trace["P01_partial.jsonl"]["case_id"], "P01")
         self.assertEqual(by_trace["R01_refused.jsonl"]["rep"], 1)
         self.assertEqual((by_trace["v1_no_answer_failed_run.jsonl"]["file"],
-                          by_trace["v1_no_answer_failed_run.jsonl"]["case_id"]), (V1, "D01"))
+                          by_trace["v1_no_answer_failed_run.jsonl"]["case_id"]), (V1, "D06"))
         for run_id, link in links.items():
             stored = [r for r in load(link["file"])["runs"] if r["run_id"] == run_id]
             self.assertEqual(len(stored), 1)
             self.assertEqual(link["trace"]["run_id"], run_id)
 
     def test_trace_from_another_file_is_marked(self) -> None:
-        base = {c["id"]: c for c in cases.file_view(BASELINE)["cases"]}
-        saved = base["D06"]["saved_traces"]
-        self.assertEqual(len(saved), 1)
+        earlier = {c["id"]: c for c in cases.file_view(EARLIER)["cases"]}
+        saved = earlier["D06"]["saved_traces"]
+        self.assertEqual(len(saved), 1)  # the v1 D06 trace stays out of v2 views
         self.assertFalse(saved[0]["in_this_file"])
-        self.assertEqual(saved[0]["file"], DEMO)
-        self.assertEqual(base["D01"]["saved_traces"], [])  # the v1 trace stays out of v2 views
-        self.assertEqual(base["D02"]["saved_traces"], [])
+        self.assertEqual(saved[0]["file"], BASELINE)
+        self.assertEqual(earlier["D01"]["saved_traces"], [])
+        self.assertEqual(earlier["D02"]["saved_traces"], [])
 
     def test_trace_in_its_own_file(self) -> None:
-        demo = {c["id"]: c for c in cases.file_view(DEMO)["cases"]}
+        base = {c["id"]: c for c in cases.file_view(BASELINE)["cases"]}
         for case_id in ("D06", "P01", "R01"):
-            self.assertTrue(demo[case_id]["saved_traces"][0]["in_this_file"])
+            self.assertTrue(base[case_id]["saved_traces"][0]["in_this_file"])
         v1 = {c["id"]: c for c in cases.file_view(V1)["cases"]}
-        self.assertIn("agent v1 (earlier version)", v1["D01"]["saved_traces"][0]["label"])
+        self.assertIn("agent v1 (earlier version)", v1["D06"]["saved_traces"][0]["label"])
 
 
 if __name__ == "__main__":

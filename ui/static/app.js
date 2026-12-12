@@ -81,6 +81,13 @@ const NODES = {
   PARTIAL: { x: 1105, y: 220, w: 150, h: 46, label: "PARTIAL", term: true },
   MINIMUM: { x: 1105, y: 310, w: 150, h: 46, label: "MINIMUM", term: true },
   REFUSED: { x: 1105, y: 400, w: 150, h: 46, label: "REFUSED", term: true },
+  // Human review: only FULL and PARTIAL drafts pause here; a person decides later.
+  review: { x: 1325, y: 290, w: 170, h: 62, label: "Awaiting review", sub: true },
+  approved: { x: 1325, y: 150, w: 150, h: 58, label: "Approved" },
+  EXPORTED: { x: 1545, y: 110, w: 170, h: 46, label: "EXPORTED", term: true },
+  EXPORT_BLOCKED: { x: 1545, y: 195, w: 170, h: 46, label: "EXPORT BLOCKED", term: true },
+  REJECTED: { x: 1545, y: 290, w: 170, h: 46, label: "REJECTED", term: true },
+  EXPIRED: { x: 1545, y: 385, w: 170, h: 46, label: "EXPIRED", term: true },
 };
 
 const EDGES = [
@@ -89,6 +96,8 @@ const EDGES = [
   ["tool_logs", "model", { route: "bus" }], ["tool_metrics", "model", { route: "bus" }], ["tool_runbooks", "model", { route: "bus" }],
   ["model", "validate"], ["validate", "repair"], ["repair", "model"], ["validate", "finish"],
   ["finish", "FULL"], ["finish", "PARTIAL"], ["finish", "MINIMUM"], ["finish", "REFUSED"],
+  ["FULL", "review"], ["PARTIAL", "review"], ["review", "approved"], ["review", "REJECTED"], ["review", "EXPIRED"],
+  ["approved", "EXPORTED"], ["approved", "EXPORT_BLOCKED"],
 ];
 
 const graph = { edges: new Map(), nodes: new Map() };
@@ -141,6 +150,7 @@ function buildGraph() {
   arrowDefs(root, "arr");
   root.append(s("text", { x: 810, y: 262, class: "g-group-label", "text-anchor": "middle", text: "Read tools" }));
   root.append(s("text", { x: 1105, y: 92, class: "g-group-label", "text-anchor": "middle", text: "Service level" }));
+  root.append(s("text", { x: 1435, y: 62, class: "g-group-label", "text-anchor": "middle", text: "Human review" }));
   const edgeLayer = s("g"), nodeLayer = s("g");
   root.append(edgeLayer, nodeLayer);
   graph.edges.clear();
@@ -194,10 +204,12 @@ function renderGraph(view) {
     if (NODES[id].term) classes.push("term");
     if (tone) classes.push("visited", tone);
     if (view && view.active === id) classes.push("active");
-    if (finished) classes.push("done");
+    if (finished && !(view && view.awaiting_review)) classes.push("done");
     if (finished && !tone) classes.push("skipped");
     g.setAttribute("class", classes.join(" "));
-    if (sub) {
+    if (sub && id === "review") {
+      sub.textContent = !view ? "" : view.awaiting_review ? "a person decides" : view.review ? `by ${view.review.reviewer}` : "";
+    } else if (sub) {
       const n = id === "model" ? (view ? view.model_used : 0) : toolCounts[id];
       sub.textContent = view ? `${n} call${n === 1 ? "" : "s"}` : "";
     }
@@ -369,12 +381,14 @@ function renderReport(v) {
         h("dt", { text: "Will not" }), h("dd", { text: r.will_not || "" }),
         h("dt", { text: "Why" }), h("dd", { text: r.why || "" }),
         h("dt", { text: "Instead" }), h("dd", { text: r.instead || "" }),
-        h("dt", { text: "Handoff" }), h("dd", { class: "mono", text: r.handoff || "" }))));
+        h("dt", { text: "Handoff" }), h("dd", { class: "mono", text: r.handoff || "" }),
+        v.scope_gate ? h("dt", { text: "Refused by" }) : null,
+        v.scope_gate ? h("dd", { text: refusedBy(v.scope_gate) }) : null)));
     if (v.model_used === 0 && v.tool_used === 0) out.push(h("p", { class: "foot-note", text: "No model or tool calls." }));
   }
 
   const report = v.report;
-  if (report) out.push(h("div", { class: "draft-banner" }, h("span", { text: "DRAFT: requires human review, unapproved" })));
+  if (report) out.push(...reviewBlocks(v));
   if (v.missing && v.missing.length) {
     const sourceMissing = (v.missing_sources && v.missing_sources.length) || (v.disabled_sources && v.disabled_sources.length);
     out.push(h("div", { class: "callout warn" },
@@ -418,6 +432,96 @@ function renderReport(v) {
   root.replaceChildren(...out);
 }
 
+function refusedBy(g) {
+  if (g.gate !== "semantic") return "keyword rules (scope check, step 1)";
+  const near = g.nearest && g.nearest.length ? `; closest examples: ${g.nearest.map((t) => `"${t}"`).join(", ")}` : "";
+  return `meaning check (scope check, step 2, live only)${near}`;
+}
+
+/* ------------------------------------------------------------------ human review */
+// FULL and PARTIAL drafts pause for a person. Live and offline runs can be decided here;
+// a replay is read-only and shows the command instead.
+function reviewBlocks(v) {
+  const who = v.review && v.review.reviewer;
+  const sha = v.report_sha256 ? `SHA-256 ${v.report_sha256.slice(0, 12)}…` : "";
+  if (v.status === "exported") {
+    return [h("div", { class: "draft-banner approved" },
+      h("span", { text: `APPROVED by ${who || "a reviewer"}, exported` }),
+      h("span", { class: "mono", text: v.export_path || "" }))];
+  }
+  if (v.status === "rejected") {
+    return [h("div", { class: "callout warn" },
+      h("div", { class: "callout-title", text: `Rejected by ${who || "a reviewer"}. Nothing was exported.` }),
+      v.review && v.review.reason ? h("p", { text: v.review.reason }) : null)];
+  }
+  if (v.status === "review_expired" || v.status === "export_blocked") {
+    return [h("div", { class: "callout bad" },
+      h("div", { class: "callout-title", text: v.status === "review_expired" ? "Review expired. Nothing was exported." : "Export blocked. Nothing was exported." }),
+      v.reason ? h("p", { text: v.reason }) : null)];
+  }
+  if (!v.awaiting_review) return [h("div", { class: "draft-banner" }, h("span", { text: "DRAFT: requires human review, unapproved" }))];
+  const banner = h("div", { class: "draft-banner" }, h("span", { text: "AWAITING HUMAN REVIEW: unapproved draft" }), h("span", { class: "mono", text: sha }));
+  if (S.mode === "replay") {
+    return [banner, h("p", { class: "foot-note mono", text: `Recorded run. Decide with: triage review ${v.run_id} --reviewer NAME --decision approve|reject` })];
+  }
+  return [banner, reviewForm(v)];
+}
+
+function reviewForm(v) {
+  const reviewer = h("input", { id: "review-name", type: "text", maxlength: "80", autocomplete: "name", spellcheck: "false" });
+  reviewer.value = localStorage.getItem("triage-reviewer") || "";
+  const reason = h("textarea", { id: "review-reason", rows: "2", maxlength: "500" });
+  const note = h("p", { class: "review-error", role: "alert", hidden: true });
+  const approve = h("button", { type: "button", class: "btn approve" }, "Approve and export");
+  const reject = h("button", { type: "button", class: "btn reject" }, "Reject");
+  const submit = (decision) => sendReview(v.run_id, decision, { reviewer, reason, note, buttons: [approve, reject] });
+  approve.addEventListener("click", () => submit("approve"));
+  reject.addEventListener("click", () => submit("reject"));
+  return h("div", { class: "review-form" },
+    h("label", { class: "field" }, h("span", { class: "label", text: "Reviewer" }), reviewer),
+    h("label", { class: "field" }, h("span", { class: "label", text: "Reason (required to reject)" }), reason),
+    h("p", { class: "hint", text: "The decision applies to this exact report (its SHA-256). Approving writes it to output/reports/; nothing else is changed." }),
+    note,
+    h("div", { class: "btn-row review-buttons" }, approve, reject));
+}
+
+async function sendReview(runId, decision, f) {
+  const fail = (text, focus) => { f.note.textContent = text; f.note.hidden = false; if (focus) focus.focus(); };
+  const reviewer = f.reviewer.value.trim();
+  const reason = f.reason.value.trim();
+  if (!reviewer) return fail("Enter the reviewer's name.", f.reviewer);
+  if (decision === "reject" && !reason) return fail("A reason is required to reject.", f.reason);
+  if (S.running) return fail("Another run is in progress.");
+  localStorage.setItem("triage-reviewer", reviewer);
+  const session = S.session;
+  f.note.hidden = true;
+  for (const b of f.buttons) b.disabled = true;
+  setRunning(true);
+  let data;
+  try {
+    const res = await fetch("/api/review", {
+      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run_id: runId, decision, reviewer, reason }),
+    });
+    data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+  } catch (err) {
+    setRunning(false);
+    for (const b of f.buttons) b.disabled = false;
+    return fail(`Not recorded: ${err.message}`);
+  }
+  setRunning(false);
+  if (session !== S.session) return;
+  if (data.exit_code === 2) {
+    for (const b of f.buttons) b.disabled = false;
+    return fail(data.error || "Nothing to decide for this run.");
+  }
+  for (const step of data.steps) applyFrame(step, data.view, session);
+  if (!data.steps.length) { S.view = data.view; renderGraph(data.view); renderHeader(); renderReport(data.view); }
+  setVerdict(data.verdict, data.exit_code, `${data.elapsed_s} s`);
+  loadTraces();
+}
+
 /* ------------------------------------------------------------------ console */
 function consoleReset() {
   const v = $("#verdict");
@@ -441,7 +545,7 @@ function progressLine(line) {
 function setVerdict(text, exitCode, extra, forcedTone) {
   const v = $("#verdict");
   const keyword = (text || "").split(" ")[0];
-  const tone = forcedTone || { SUCCESS: "ok", BLOCKED: "warn", REFUSED: "warn", FAILED: "bad" }[keyword] || (exitCode === 0 ? "ok" : "bad");
+  const tone = forcedTone || { SUCCESS: "ok", BLOCKED: "warn", REFUSED: "warn", REJECTED: "warn", FAILED: "bad" }[keyword] || (exitCode === 0 ? "ok" : "bad");
   v.className = `verdict mono ${tone}`;
   const second = [exitCode === undefined ? null : `exit code ${exitCode}`, extra].filter(Boolean).join("  ·  ");
   v.replaceChildren(...[h("span", { text: text || "No verdict line on stdout." }), second ? h("span", { class: "exit", text: second }) : null].filter(Boolean));
@@ -766,7 +870,7 @@ function renderCases() {
 /* ------------------------------------------------------------------ mode and form */
 const MODE_NOTES = {
   live: "",
-  offline: "Scripted model. Shows workflow, not accuracy.",
+  offline: "Scripted model. Shows workflow, not accuracy. The scope check uses its keyword rules only; the meaning check runs in Live mode.",
   replay: "Recorded run. Nothing is re-run.",
 };
 

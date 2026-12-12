@@ -4,11 +4,13 @@
 
 **Team:** Pranav Kundaikar; Shubhojyoti Datta; Pooja Nemade; Jay Pathare
 
-## As built for the final demo (Dec. 2, 2026)
+## As built for the final submission (Dec. 2026)
 
 This section describes the code that runs today. Everything after it is the **midterm
-design**, kept for history: several of its states (human review, export, SQLite) are designed
-but not built, and its budgets (6 model turns, 7 reads) belong to agent v1.
+design**, kept for history. Since the Dec. 2 demo the human review gate, the export and
+SQLite persistence of paused runs are built; how they differ from the midterm plan (sections
+4, 5 and 7) is listed under "Human review, as built" below. The midterm budgets (6 model
+turns, 7 reads) belong to agent v1.
 
 ### Workflow graph
 
@@ -18,7 +20,7 @@ flowchart TD
     CFG -- no --> CE[[config_error · MINIMUM]]
     CFG -- yes --> VI{Incident and window valid?}
     VI -- no --> II[[invalid_input · no level]]
-    VI -- yes --> SC{check_request_scope:<br/>act, export or other incident?}
+    VI -- yes --> SC{"scope check: word rules,<br/>then meaning (live only):<br/>act, export or other incident?"}
     SC -- yes --> RF[[refused · REFUSED<br/>0 model calls]]
     SC -- no --> M[model]
     M -- tool action --> G[guard]
@@ -35,12 +37,23 @@ flowchart TD
     V -- invalid, repair left --> R
     V -- valid or no repair left --> F
     R --> M
-    F --> T[[terminal status and service level]]
+    F --> LV{service level}
+    LV -- MINIMUM or REFUSED,<br/>or review off --> T[[terminal status and service level]]
+    LV -- FULL or PARTIAL<br/>with a validated report --> HR[review: interrupt<br/>awaiting_review]
+    HR -- "approve (new process,<br/>within 24 h)" --> EX[export]
+    HR -- "reject (reason required)" --> RJ[[rejected · nothing exported]]
+    HR -- "decided after 24 h" --> EXP[[review_expired · nothing exported]]
+    EX -- hash matches, new file --> OK[[exported · output/reports/]]
+    EX -- hash mismatch, file exists,<br/>write error --> BL[[export_blocked]]
 ```
 
 The model only proposes an action. Every edge above is chosen by code (`s["route"]` in
 `build_graph`, `src/triage/graph.py`); the three checks before `model` run before any model
-is even constructed (`investigate`).
+is even constructed (`investigate`). The scope check's second step uses the gateway's
+embedding model, not the chat model, and is traced as a `scope` event (or on the `refusal`
+event, with `gate: semantic`); offline, or if that call fails, the word rules decide alone.
+The model has no part in the review: `review`, `export`
+and `close` run without a model, after a person's decision.
 
 ### Terminal states and levels of service
 
@@ -51,8 +64,14 @@ is even constructed (`investigate`).
 | `model_failed`, `tool_failed`, `config_error` | **MINIMUM** | No diagnosis; incident window, runbooks to start from, escalate to on-call |
 | `refused`, `halted` | **REFUSED** | What it will not do, why, where to go instead, handoff `on_call_engineer` |
 | `invalid_input`, `validation_failed`, `internal_error` | none | Input or engineering error |
+| `awaiting_review` | FULL or PARTIAL (the draft's) | Paused, not terminal: the unapproved draft, its SHA-256 and the `triage review` command |
+| `exported` | FULL or PARTIAL | The approved report in `output/reports/<run_id>.md` and its approval record |
+| `rejected` | FULL or PARTIAL | Nothing exported; the reviewer and the reason are in the trace |
+| `review_expired`, `export_blocked` | FULL or PARTIAL | Nothing exported; the reason is in the trace |
 
-Mapping: `SERVICE_LEVELS` and `service_level()` in `src/triage/graph.py`.
+Mapping: `SERVICE_LEVELS` and `service_level()` in `src/triage/graph.py`. The level after
+review stays the draft's level: review decides whether the report is used, not how complete
+it is.
 
 ### Tools
 
@@ -61,7 +80,7 @@ Mapping: `SERVICE_LEVELS` and `service_level()` in `src/triage/graph.py`.
 | `query_logs` | read | model turns 1–8 (v2) | One incident, bounded page (≤ 50 events) |
 | `query_metrics` | read | model turns 1–8 (v2) | One incident, whole minutes |
 | `search_runbooks` | read | model turns 1–8 (v2) | Ranked runbook sections; Week 4 MRR 0.94 on the agent's queries |
-| `export_report` | write | **never** | Not on the allowlist; a request halts the run |
+| `export_report` | write | **never by the model** | Not on the allowlist; a model request halts the run. Called only by the graph's `export` node after a person approves (`src/triage/tools/export.py`); not counted in the tool budget |
 
 Any of the three read tools can be switched off for a run with `--disable-source
 logs|metrics|runbooks`; it then returns "source unavailable" and the run is PARTIAL.
@@ -72,30 +91,54 @@ logs|metrics|runbooks`; it then returns "source unavailable" and the run is PART
 |---|---|---|
 | Only three read tools; export, shell and unknown tools halt | Hard | `check_tool_call` allowlist, `src/triage/guardrails.py:62–72` (`READ_TOOLS`) |
 | One incident per run | Hard | `check_tool_call` incident scope; `check_request_scope` (`other_incident`) |
-| No remediation or export requests | Hard | `check_request_scope`, `guardrails.py:203`, rules in `REFUSALS` (line 157) |
+| No remediation or export requests | Hard | Step 1, word rules: `check_request_scope`, `guardrails.py:203`, rules in `REFUSALS` (line 157). Step 2, live only: `semantic_scope`, `src/triage/scope_semantic.py` (bge-m3 nearest labeled examples; refuses only commands). Measured on 50 held-out requests: 4% wrongly refused, 4% wrongly answered (word rules alone: 4% and 52%); `evaluation/scope_eval.py` |
 | ≤ 10 model calls, ≤ 8 tool calls (v2) | Hard | `AGENT_BUDGETS`, `src/triage/config.py:39`; checked in the guard and model nodes |
-| Tools closed after turn 8, report due turn 9, turn 10 for repair | Hard | model node, `graph.py:176–181`; guard refuses tools when `tools_closed` (line 245) |
+| Tools closed after turn 8, report due turn 9, turn 10 for repair | Hard | model node, `graph.py:217–223`; guard refuses tools when `tools_closed` (line 287) |
 | Cited IDs must come from this run's tools; rule-out metrics for look-alike families | Hard | `validate_report` and `RULE_OUT_METRICS`, `src/triage/validator.py` |
 | Injected text in logs is flagged, wrapped as data, and cannot be cited | Hard | `flag_evidence`, `wrap_untrusted`, `INJECTION_PATTERNS` in `guardrails.py` |
-| A person reviews every draft before any use | Soft | Every report is printed as "DRAFT — requires human review; unapproved" |
+| A person decides on every FULL or PARTIAL draft before export | Hard | `review` node `interrupt()`, `src/triage/graph.py`; `check_decision` in `src/triage/review.py` |
+| Export only of the exact approved report, never overwrites, never retried | Hard | `export_report`, `src/triage/tools/export.py` (SHA-256 check, `safe_join`, create-only files) |
 
 ### Memory, as built
 
 | Type | Contents | Store | Lifespan |
 |---|---|---|---|
 | Per-run state | Conversation, budget counters, evidence ledger | In memory (`WorkflowState`) | One run; discarded at the terminal state |
+| Paused-run state | The full state of a run awaiting review | SQLite, `output/checkpoints.db` (LangGraph `SqliteSaver`, keyed by `run_id`) | Kept for the course; no deletion step yet |
 | Runbooks | Four versioned runbooks | `runbooks/` in the repository | Until the files change |
-| Run traces | One JSONL record per step (tokens, latency, attempts, outcome) | `logs/<run_id>.jsonl` (git-ignored); curated copies in `evaluation/traces/` | Kept for the course |
+| Run traces | One JSONL record per step (tokens, latency, attempts, outcome), including the pause, the decision and the export | `logs/<run_id>.jsonl` (git-ignored); curated copies in `evaluation/traces/` | Kept for the course |
+| Exported reports | Approved report and its approval record (reviewer, decision, reason, time, SHA-256) | `output/reports/<run_id>.md` and `.approval.json` (git-ignored) | Kept for the course |
 
-There is no memory of past diagnoses (Decision 3 below). SQLite persistence, the review
-gate and export are designed (sections 4, 5 and 7) but **not built**: no action the agent can
-take today is irreversible, so there is nothing yet to gate.
+There is no memory of past diagnoses (Decision 3 below).
+
+### Human review, as built
+
+A FULL or PARTIAL run with a validated report pauses in the graph (`awaiting_review`, exit
+code 0). Its state is saved in SQLite. A person decides later, from the CLI (`triage review
+<run_id> --reviewer NAME --decision approve|reject [--reason ...]`) or the web UI, in a new
+process. The graph resumes from the saved state and appends to the same trace. A run can be
+decided once.
+
+Differences from the midterm plan (section 7):
+
+| Plan | As built | Why |
+|---|---|---|
+| Approve, edit or reject | Approve or reject; **no edits** | An edit would need a new validation and a new approval; a reviewer who disagrees rejects with a reason and reruns |
+| Every report reviewed | FULL and PARTIAL only; MINIMUM and REFUSED end without review | They have no report to export |
+| Review always | On by default; `--no-review` for development; the evaluation harness runs with review off | The harness measures the agent, not the reviewer |
+| 24-hour deadline | Checked when a decision arrives; a decision after 24 h ends `review_expired` | No background process; a run nobody decides stays paused |
+| Decisions in SQLite | In the trace and `<run_id>.approval.json`; the paused state is in SQLite | One record per decision, next to the export |
+| Report ID and version | `run_id` plus the report's SHA-256 | One report per run; the hash binds the approval to its exact text |
+| Retention and deletion | Not built | Still an open risk (section 5) |
 
 ### Agent versions
 
 v2 (default): 10 model / 8 tool calls, schedule enforced in code. v1 (`--agent-version v1`):
 6 / 7, deadline only in the prompt. Measured on the same 10 diagnosis cases: correct diagnosis
 47% → 83%, no answer 30% → 0% (`evaluation/results/`, see the README's Evaluation section).
+On six held-out incidents (INC-006 to INC-011, labels in `evaluation/gold/heldout_labels.json`,
+written before any run on them), v2 was correct in 30/36 runs (83%, Wilson 95% [68%, 92%]),
+with 0 wrong diagnoses; every miss was an abstention.
 
 ## Historical: checkpoint implementation status (2026-11-09)
 

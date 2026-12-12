@@ -90,8 +90,8 @@ class PartialTrace(unittest.TestCase):
         self.assertEqual(self.view["evidence_steps"]["RB:connection-pool-exhaustion@1.0"]["step"], 16)
 
     def test_budgets(self) -> None:
-        self.assertEqual((self.view["model_used"], self.view["model_max"]), (6, 10))
-        self.assertEqual((self.view["tool_used"], self.view["tool_max"]), (5, 8))
+        self.assertEqual((self.view["model_used"], self.view["model_max"]), (7, 10))
+        self.assertEqual((self.view["tool_used"], self.view["tool_max"]), (6, 8))
 
 
 class FullTraceWithRepair(unittest.TestCase):
@@ -158,10 +158,10 @@ class V1BudgetExceeded(unittest.TestCase):
     def test_v1_budget_and_partial(self) -> None:
         self.assertEqual(self.view["agent_version"], "v1")
         self.assertEqual((self.view["model_used"], self.view["model_max"]), (6, 6))
-        self.assertEqual((self.view["tool_used"], self.view["tool_max"]), (5, 7))
+        self.assertEqual((self.view["tool_used"], self.view["tool_max"]), (6, 7))
         self.assertEqual(self.view["status"], "budget_exceeded")
         self.assertEqual(self.view["service_level"], "PARTIAL")
-        self.assertEqual(self.view["reason"], "No model budget remains for report repair.")
+        self.assertEqual(self.view["reason"], "Model attempt budget exhausted.")  # as in the committed trace
         self.assertEqual(self.view["missing"], ["a validated final report within the 6-call model budget"])
         self.assertNotIn("repair", self.view["path"])
         self.assertEqual(self.view["report"]["cited_evidence"], [])
@@ -250,7 +250,7 @@ class EvidenceFile(unittest.TestCase):
 
     def test_comparison(self) -> None:
         comp = self.data["comparison"]
-        self.assertEqual(comp["bootstrap95"], [0.0667, 0.6333])
+        self.assertEqual(comp["bootstrap95"], [0.1, 0.6667])  # v1 vs the 161825Z baseline
         self.assertTrue(comp["caveat"].startswith("v1 and v2 differ"))
 
 
