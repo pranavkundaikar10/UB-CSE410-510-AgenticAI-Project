@@ -77,6 +77,10 @@ def format_progress(record: dict[str, Any]) -> str | None:
         return "[repair] requested; one model turn, no tools"
     if event == "schedule":
         return f"[model {model_n}] tools closed; report due now"
+    if event == "scope":
+        if record.get("gate") == "semantic":
+            return f"[scope] allowed; semantic check: {record.get('label')}, {_seconds(record)}"
+        return f"[scope] allowed; semantic check skipped ({record.get('semantic')})"
     if event == "refusal":
         return f"[refused] rule={record.get('rule')} handoff={record.get('handoff')}; no model call"
     if event == "terminal":

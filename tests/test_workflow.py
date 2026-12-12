@@ -337,7 +337,8 @@ def test_cli_subprocess_and_jsonl_trace(tmp_path, incident, scenario, status, co
     env = dict(os.environ)
     env["PYTHONPATH"] = str(Path(graph.__file__).resolve().parents[1])
     completed = subprocess.run([sys.executable, "-m", "triage", "investigate", incident,
-        "--question", "Why?", "--mode", "offline-scripted", "--scenario", scenario],
+        "--question", "Why?", "--mode", "offline-scripted", "--scenario", scenario,
+        "--no-review"],  # --no-review: these check the investigation; review is tested in test_review.py
         cwd=tmp_path, env=env, text=True, capture_output=True)
     assert completed.returncode == code, completed.stdout + completed.stderr
     assert f"Terminal status: {status}" in completed.stdout and "offline-scripted" in completed.stdout

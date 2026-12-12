@@ -2,26 +2,35 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 from pydantic import ValidationError
 
 from triage.config import SOURCES, AgentBudget, get_budget, get_disabled_sources
 from triage.errors import ConfigError, SchemaError, TransientLLMError, UnknownIncident
 from triage.fixtures_store import get_incident
-from triage.guardrails import (check_request_scope, check_tool_call, flag_evidence,
+from triage.guardrails import (check_request_scope, refusal_for_rule, check_tool_call, flag_evidence,
                                refusal_for_block, wrap_untrusted)
 from triage.llm import (GatewayLLM, LLM, build_system_prompt, build_user_message,
                         extract_json_objects, parse_action)
+from triage import paths
 from triage.paths import LOGS_DIR, RUNBOOKS_DIR
 from triage.progress import start_line
-from triage.schemas import DraftReport, FinalReportAction, RunState, ToolCallAction, ToolResult
+from triage.review import (REVIEW_STATUSES, REVIEWABLE_LEVELS, ReviewError, check_decision,
+                           check_run_id, checkpoint_db, checkpointer, is_expired)
+from triage.scope_semantic import ScopeCheckUnavailable, default_embedder, semantic_scope
+from triage.schemas import (ApprovalRecord, DraftReport, FinalReportAction, RunState, ToolCallAction,
+                            ToolResult, report_sha256)
+from triage.tools.export import ExportBlocked, export_report
 from triage.tools import READ_TOOLS
 from triage.tools.common import WindowArgs, format_validation_error
 from triage.trace import TraceWriter
@@ -44,6 +53,11 @@ class WorkflowState(RunState):
     enforce_schedule: bool  # v2: report deadline enforced in code, not only in the prompt
     tools_closed: bool
     disabled_sources: list[str]  # Week 13 degradation: sources switched off for this run
+    review: bool  # Week 8: pause FULL/PARTIAL drafts for a human decision before any export
+    draft_status: str | None  # status at finish, kept while the run is in review
+    paused_at: str | None
+    report_sha256: str | None  # the exact report version the reviewer is shown
+    export_path: str | None
 
 
 # Week 13 levels of service. Statuses not listed (invalid_input, validation_failed,
@@ -54,7 +68,11 @@ SERVICE_LEVELS = {"draft_ready": "FULL", "budget_exceeded": "PARTIAL",
 
 
 def service_level(status: str, state: dict | None = None) -> str | None:
-    """A validated draft built while a data source was unavailable is PARTIAL, not FULL."""
+    """A validated draft built while a data source was unavailable is PARTIAL, not FULL.
+
+    Review does not change the level: a run in or after review keeps its draft's level."""
+    if status in REVIEW_STATUSES and state and state.get("draft_status"):
+        status = state["draft_status"]
     if status == "draft_ready" and state and state.get("disabled_sources"):
         return "PARTIAL"
     return SERVICE_LEVELS.get(status)
@@ -102,7 +120,7 @@ class Outcome:
             if disabled:
                 lines.append("Missing: " + ", ".join(disabled) + " (source unavailable for this run); "
                              "the conclusion below does not use it.")
-            if self.status == "budget_exceeded":
+            if (self.state.get("draft_status") or self.status) == "budget_exceeded":
                 missing = [kind + "s" for kind, n in c.items() if n == 0]
                 lines.append("Missing: " + ", ".join(missing + [
                     f"a validated final report within the {self.state['max_model_turns']}-call model budget"]) + ".")
@@ -113,9 +131,12 @@ class Outcome:
             lines += ["Automated investigation is unavailable; no diagnosis was attempted from partial data.",
                       f"Manual fallback: review the logs and metrics for {self.state['incident_id']}{window}; "
                       f"start from the runbooks ({runbooks}); escalate to the on-call engineer."]
+        lines += self._review_lines()
         if self.report:
             r = self.report
-            lines += ["DRAFT — requires human review; unapproved", f"{r.status}: {r.family}",
+            header = ("APPROVED REPORT — exported" if self.status == "exported"
+                      else "DRAFT — requires human review; unapproved")
+            lines += [header, f"{r.status}: {r.family}",
                       r.summary, f"Cause: {r.root_cause}", f"Confidence: {r.confidence:g}"]
             lines += [f"Evidence: {c.evidence_id} — {c.reason}" for c in r.cited_evidence]
             lines += [f"Timeline: {item}" for item in r.timeline]
@@ -125,6 +146,24 @@ class Outcome:
                   f"(agent {self.state['agent_version']})",
                   f"Trace: {self.trace_path}"]
         return "\n".join(lines)
+
+    def _review_lines(self) -> list[str]:
+        s, approval = self.state, self.state.get("approval")
+        if self.status == "awaiting_review":
+            return ["AWAITING HUMAN REVIEW (nothing is exported until a person approves)",
+                    f"Run: {s['run_id']}", f"Report SHA-256: {s['report_sha256']}",
+                    f"Decide: triage review {s['run_id']} --reviewer NAME --decision approve",
+                    f"    or: triage review {s['run_id']} --reviewer NAME --decision reject --reason TEXT",
+                    "A decision more than 24 hours after the pause is refused (review_expired)."]
+        if self.status not in REVIEW_STATUSES:
+            return []
+        lines = [f"Run: {s['run_id']}", f"Report SHA-256: {s['report_sha256']}"]
+        if approval is not None:
+            lines.append(f"Review: {approval.decision} by {approval.reviewer} at {approval.decided_at.isoformat()}"
+                         + (f" ({approval.reason})" if approval.reason else ""))
+        if s.get("export_path"):
+            lines.append(f"Exported: {s['export_path']}")
+        return lines
 
 
 EMPTY_REPLY_REASON = ("The model returned empty message text twice. If your gateway returns "
@@ -165,8 +204,12 @@ def budget_line(state: WorkflowState) -> str:
             f"turn {state['max_model_turns']} is reserved for one repair.")
 
 
-def build_graph(llm: LLM, trace: TraceWriter):
-    """Compile explicit model → guard → execute → model / validate → repair edges."""
+def build_graph(llm: LLM | None, trace: TraceWriter, *, reports_dir: Path | None = None,
+                checkpointer: Any = None):
+    """Compile explicit model → guard → execute → model / validate → repair edges.
+
+    After finish, a FULL or PARTIAL draft with review on goes to review (pause for a human)
+    → export → close. `checkpointer` saves the paused state; without review it is unused."""
     def stop(s: WorkflowState, status: str, reason: str) -> dict[str, Any]:
         return {"status": status, "halt_reason": reason, "route": "finish"}
 
@@ -341,17 +384,74 @@ def build_graph(llm: LLM, trace: TraceWriter):
             trace.event("validate_partial", "valid" if checked.ok else "invalid", s, errors=checked.errors)
             if not checked.ok:
                 report = None
+        level = service_level(s["status"], s)
+        if s.get("review") and report is not None and level in REVIEWABLE_LEVELS:
+            # Week 8 gate: the process ends here, paused; the decision resumes it later.
+            sha = report_sha256(report)
+            trace.event("terminal", "awaiting_review", s, reason=None, service_level=level,
+                        missing_sources=s["disabled_sources"], refusal_rule=None,
+                        report=report.model_dump(mode="json"), report_sha256=sha,
+                        draft_status=s["status"], evidence_count=len(s["evidence_ledger"]),
+                        approved=False, exported=False)
+            return {"draft": report, "draft_status": s["status"], "status": "awaiting_review",
+                    "report_sha256": sha, "paused_at": datetime.now(timezone.utc).isoformat(),
+                    "route": "review"}
         trace.event("terminal", s["status"], s, reason=s["halt_reason"],
-                    service_level=service_level(s["status"], s),
+                    service_level=level,
                     missing_sources=s["disabled_sources"],
                     refusal_rule=(s.get("refusal") or {}).get("rule"),
                     report=report.model_dump(mode="json") if report else None,
                     evidence_count=len(s["evidence_ledger"]), approved=False, exported=False)
-        return {"draft": report}
+        return {"draft": report, "route": "end"}
+
+    def review(s: WorkflowState) -> dict[str, Any]:
+        # interrupt() must come first: on resume LangGraph re-runs this node from the top.
+        decision = interrupt({"run_id": s["run_id"], "report_sha256": s["report_sha256"],
+                              "service_level": service_level(s["status"], s)})
+        if is_expired(s["paused_at"], decision["decided_at"]):
+            trace.event("review", "expired", s, reviewer=decision["reviewer"],
+                        paused_at=s["paused_at"], decided_at=decision["decided_at"])
+            return {"status": "review_expired", "route": "close",
+                    "halt_reason": "Review expired: no decision within 24 hours of the pause; "
+                                   "nothing was exported. Start a new investigation."}
+        record = ApprovalRecord(decision=decision["decision"], report_sha256=s["report_sha256"],
+                                decided_at=datetime.fromisoformat(decision["decided_at"]),
+                                run_id=s["run_id"], reviewer=decision["reviewer"],
+                                reason=decision["reason"])
+        trace.event("review", record.decision, s, reviewer=record.reviewer, reason=record.reason,
+                    report_sha256=record.report_sha256)
+        if record.decision == "approve":
+            return {"approval": record, "route": "export"}
+        return {"approval": record, "status": "rejected", "route": "close",
+                "halt_reason": f"Rejected by {record.reviewer}: {record.reason}"}
+
+    def export(s: WorkflowState) -> dict[str, Any]:
+        try:
+            path = export_report(s["draft"], s["approval"], run_id=s["run_id"],
+                                 service_level=service_level(s["status"], s),
+                                 out_dir=reports_dir or paths.OUTPUT_DIR / "reports")
+        except ExportBlocked as exc:
+            trace.event("export", "blocked", s, reason=str(exc))
+            return {"status": "export_blocked", "halt_reason": f"Export blocked: {exc}.",
+                    "route": "close"}
+        trace.event("export", "written", s, path=str(path))
+        return {"status": "exported", "export_path": str(path), "route": "close"}
+
+    def close(s: WorkflowState) -> dict[str, Any]:
+        approval = s.get("approval")
+        trace.event("terminal", s["status"], s, reason=s["halt_reason"],
+                    service_level=service_level(s["status"], s), missing_sources=s["disabled_sources"],
+                    refusal_rule=None, report=s["draft"].model_dump(mode="json") if s["draft"] else None,
+                    report_sha256=s["report_sha256"], draft_status=s["draft_status"],
+                    evidence_count=len(s["evidence_ledger"]),
+                    reviewer=approval.reviewer if approval else None,
+                    approved=bool(approval and approval.decision == "approve"),
+                    exported=s["status"] == "exported", export_path=s.get("export_path"))
+        return {"route": "end"}
 
     graph = StateGraph(WorkflowState)
     nodes = {"model": model, "guard": guard, "execute": execute, "validate": validate,
-             "repair": repair, "finish": finish}
+             "repair": repair, "finish": finish, "review": review, "export": export, "close": close}
     def tracked(name, node):
         def transition(s: WorkflowState) -> dict[str, Any]:
             s["steps"].append(name)
@@ -365,12 +465,27 @@ def build_graph(llm: LLM, trace: TraceWriter):
     routes = {"model": ["model", "guard", "validate", "repair", "finish"],
               "guard": ["model", "execute", "finish"],
               "execute": ["execute", "model", "finish"],
-              "validate": ["repair", "finish"], "repair": ["model"]}
+              "validate": ["repair", "finish"], "repair": ["model"],
+              "finish": ["review", "end"], "review": ["export", "close"], "export": ["close"],
+              "close": ["end"]}
     for name, destinations in routes.items():
         graph.add_conditional_edges(name, lambda s: s["route"],
-                                    {dest: dest for dest in destinations})
-    graph.add_edge("finish", END)
-    return graph.compile()
+                                    {dest: (END if dest == "end" else dest) for dest in destinations})
+    return graph.compile(checkpointer=checkpointer)
+
+
+def _semantic_scope_step(question: str, embedder: Any) -> tuple[dict[str, str] | None, dict[str, Any]]:
+    """Second scope step (live mode). On any embedding problem the regex result (allowed) stands."""
+    started = time.monotonic()
+    embedder = embedder if embedder is not None else default_embedder()
+    if embedder is None:
+        return None, {"gate": "regex", "semantic": "unavailable: gateway not configured"}
+    try:
+        scope = semantic_scope(question, embedder)
+    except ScopeCheckUnavailable as exc:
+        return None, {"gate": "regex", "semantic": f"unavailable: {exc}"}
+    scope["duration_ms"] = round((time.monotonic() - started) * 1000, 1)
+    return (refusal_for_rule(scope["rule"]) if scope["rule"] else None), scope
 
 
 def investigate(incident_id: str, question: str, *, llm: LLM | None = None,
@@ -378,9 +493,17 @@ def investigate(incident_id: str, question: str, *, llm: LLM | None = None,
                 mode: str = "real-provider", trace_dir: Path = LOGS_DIR,
                 progress: Callable[[str], None] | None = None,
                 agent_version: str | None = None,
-                disabled_sources: list[str] | None = None) -> Outcome:
+                disabled_sources: list[str] | None = None,
+                review: bool = False, output_dir: Path | None = None,
+                scope_embedder: Any = None) -> Outcome:
     """Validate input before model construction or dispatch. Failures also have traces.
 
+    `review=True` (the CLI default) pauses a FULL or PARTIAL draft for a human decision and
+    saves the run state under `output_dir` (default output/). It is off here by default so
+    the evaluation harness and tests score the draft itself; approval cannot change it.
+
+    In real-provider mode the scope check has a second, semantic step (triage.scope_semantic)
+    that uses the gateway's embedding model; `scope_embedder` replaces that client in tests.
     `progress`, if given, receives one short status line per step (see triage.progress).
     `agent_version` picks v1 or v2 (default: TRIAGE_AGENT_VERSION, else v2; see triage.config).
     """
@@ -399,7 +522,8 @@ def investigate(incident_id: str, question: str, *, llm: LLM | None = None,
         steps=[], action=None, route="model", model_retry=0, tool_retry=0, repairs=0,
         empty_replies=0, validation_errors=[], refusal=None,
         agent_version=budget.version if budget else str(agent_version), tools_closed=False,
-        disabled_sources=disabled or [],
+        disabled_sources=disabled or [], review=review, draft_status=None, paused_at=None,
+        report_sha256=None, export_path=None,
         max_model_turns=budget.max_model_turns if budget else 0,
         max_tool_calls=budget.max_tool_calls if budget else 0,
         tool_turns=budget.tool_turns if budget else 0,
@@ -435,11 +559,15 @@ def investigate(incident_id: str, question: str, *, llm: LLM | None = None,
         trace.event("input", "valid", state, start=state["window_start"], end=state["window_end"])
         # Scope check on the operator's request: code, before any model is built or called.
         refusal = check_request_scope(question, incident_id)
+        scope: dict[str, Any] = {"gate": "regex"}
+        if refusal is None and mode == "real-provider":
+            refusal, scope = _semantic_scope_step(question, scope_embedder)
         if refusal is not None:
             trace.note(start_line(incident_id, mode, "not called (request refused)"))
             state.update(status="refused", refusal=refusal,
                          halt_reason=f"Request refused by rule {refusal['rule']}.")
-            trace.event("refusal", "refused", state, rule=refusal["rule"], handoff=refusal["handoff"])
+            trace.event("refusal", "refused", state, rule=refusal["rule"], handoff=refusal["handoff"],
+                        **{k: v for k, v in scope.items() if k != "rule"})
             trace.event("terminal", "refused", state, reason=state["halt_reason"],
                         service_level="REFUSED", refusal_rule=refusal["rule"], report=None)
             return Outcome(state, trace.path)
@@ -456,10 +584,20 @@ def investigate(incident_id: str, question: str, *, llm: LLM | None = None,
             trace.model = llm.model
             trace.secrets += (llm._settings.LLM_API_KEY,)
         trace.note(start_line(incident_id, mode, getattr(llm, "model", None)))
+        if "semantic" in scope or scope["gate"] == "semantic":  # live mode: what the second step decided
+            trace.event("scope", "allowed", state, **{k: v for k, v in scope.items() if k != "rule"})
         state["messages"] = [dict(role="system", content=build_system_prompt(budget)),
             dict(role="user", content=build_user_message(incident_id, question,
                  state["window_start"], state["window_end"]))]
-        state = build_graph(llm, trace).invoke(state, config={"recursion_limit": 100})
+        out_dir = output_dir or paths.OUTPUT_DIR
+        if review:
+            with checkpointer(checkpoint_db(out_dir)) as saver:
+                state = build_graph(llm, trace, reports_dir=out_dir / "reports",
+                                    checkpointer=saver).invoke(state, config={
+                    "recursion_limit": 100, "configurable": {"thread_id": run_id}})
+            state.pop("__interrupt__", None)
+        else:
+            state = build_graph(llm, trace).invoke(state, config={"recursion_limit": 100})
         return Outcome(state, trace.path)
     except Exception:
         state.update(status="internal_error", draft=None,
@@ -468,3 +606,37 @@ def investigate(incident_id: str, question: str, *, llm: LLM | None = None,
         return Outcome(state, trace.path)
     finally:
         trace.close()
+
+
+def resume_review(run_id: str, decision: str, reviewer: str | None, reason: str | None = None, *,
+                  output_dir: Path | None = None, trace_dir: Path = LOGS_DIR,
+                  decided_at: datetime | None = None,
+                  progress: Callable[[str], None] | None = None) -> Outcome:
+    """Apply one human decision to a run paused at review, in a new process.
+
+    Raises ReviewError when there is nothing to decide: bad input, unknown run, a run that
+    never paused (MINIMUM, REFUSED, --no-review) or one already decided."""
+    check_run_id(run_id)
+    checked = check_decision(decision, reviewer, reason, decided_at)
+    out_dir = output_dir or paths.OUTPUT_DIR
+    db_path, trace_path = checkpoint_db(out_dir), trace_dir / f"{run_id}.jsonl"
+    if not db_path.is_file() or not trace_path.is_file():
+        raise ReviewError(f"no run {run_id} is awaiting review (no saved state or trace found)")
+    with trace_path.open(encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    first, last = json.loads(lines[0]), json.loads(lines[-1])  # last: the pause, with the model name
+    config = {"recursion_limit": 100, "configurable": {"thread_id": run_id}}
+    with checkpointer(db_path) as saver:
+        trace = TraceWriter(trace_path, run_id, first.get("mode", "unknown"),
+                            last.get("model") or first.get("model"),
+                            progress=progress, append=True)
+        try:
+            graph = build_graph(None, trace, reports_dir=out_dir / "reports", checkpointer=saver)
+            if tuple(graph.get_state(config).next) != ("review",):
+                raise ReviewError(f"run {run_id} is not awaiting review "
+                                  "(already decided, never paused, or not found)")
+            state = graph.invoke(Command(resume=checked), config=config)
+        finally:
+            trace.close()
+    state.pop("__interrupt__", None)
+    return Outcome(state, trace_path)

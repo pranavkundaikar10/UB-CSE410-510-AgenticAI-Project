@@ -9,6 +9,7 @@ description = "Incident Triage Agent: bounded LangGraph investigations that draf
 requires-python = ">=3.11"
 dependencies = [
     "langgraph>=1.2.20",
+    "langgraph-checkpoint-sqlite>=3.2.0",
     "pydantic>=2.14.3",
     "openai>=3.48.0",
     "python-dotenv>=1.2.4",

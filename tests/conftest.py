@@ -51,6 +51,13 @@ def build_state(incident_id: str, ledger: dict[str, Evidence] | None = None,
 
 
 @pytest.fixture(autouse=True)
+def review_output_in_tmp(monkeypatch, tmp_path):
+    """In-process runs with review on keep their checkpoints and exports out of the repo."""
+    from triage import paths
+    monkeypatch.setattr(paths, "OUTPUT_DIR", tmp_path / "output")
+
+
+@pytest.fixture(autouse=True)
 def agent_v1_by_default(monkeypatch):
     """Existing tests check v1 mechanics (6 turns, 7 tools), which stay runnable.
     v2 tests opt in with agent_version="v2" (tests/test_agent_v2.py)."""

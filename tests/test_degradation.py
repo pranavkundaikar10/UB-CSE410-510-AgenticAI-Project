@@ -87,7 +87,7 @@ def test_cli_flag(tmp_path):
     env = dict(os.environ, PYTHONPATH=str(SRC))
     env.pop("TRIAGE_DISABLE_SOURCES", None)
     done = subprocess.run([sys.executable, "-m", "triage", "investigate", "INC-005", "--question",
-                           "What caused the incident?", "--mode", "offline-scripted", "--quiet",
+                           "What caused the incident?", "--mode", "offline-scripted", "--quiet", "--no-review",
                            "--disable-source", "metrics"], cwd=tmp_path, env=env, text=True,
                           capture_output=True)
     assert done.returncode == 0, done.stdout + done.stderr

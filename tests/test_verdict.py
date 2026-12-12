@@ -20,7 +20,8 @@ def _run(tmp_path, incident, scenario="normal"):
     env = dict(os.environ, PYTHONPATH=str(SRC))
     env.pop("NO_COLOR", None)
     return subprocess.run([sys.executable, "-m", "triage", "investigate", incident,
-        "--question", "Why?", "--mode", "offline-scripted", "--scenario", scenario],
+        "--question", "Why?", "--mode", "offline-scripted", "--scenario", scenario,
+        "--no-review"],  # --no-review: these check the investigation; review is tested in test_review.py
         cwd=tmp_path, env=env, text=True, capture_output=True)
 
 

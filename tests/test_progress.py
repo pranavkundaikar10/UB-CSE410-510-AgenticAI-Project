@@ -24,7 +24,8 @@ def _run(tmp_path, *extra, incident="INC-001", scenario="normal"):
     env = dict(os.environ, PYTHONPATH=str(SRC), LLM_API_KEY=FAKE_KEY,
                LLM_BASE_URL=FAKE_URL, LLM_MODEL=FAKE_MODEL)
     return subprocess.run([sys.executable, "-m", "triage", "investigate", incident,
-        "--question", "Why?", "--mode", "offline-scripted", "--scenario", scenario, *extra],
+        "--question", "Why?", "--mode", "offline-scripted", "--scenario", scenario,
+        "--no-review", *extra],  # --no-review: these check the investigation; review is tested in test_review.py
         cwd=tmp_path, env=env, text=True, capture_output=True)
 
 
@@ -112,7 +113,7 @@ def _in_process(monkeypatch, *flags, stderr_tty=False, stdout_tty=False, no_colo
     else:
         monkeypatch.delenv("NO_COLOR", raising=False)
     code = cli.main(["investigate", "INC-005", "--question", "Why?",
-                     "--mode", "offline-scripted", *flags])
+                     "--mode", "offline-scripted", "--no-review", *flags])  # --no-review: these check the investigation; review is tested in test_review.py
     return code, out.getvalue(), err.getvalue()
 
 

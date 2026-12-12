@@ -203,9 +203,14 @@ ModelAction = Annotated[ToolCallAction | FinalReportAction, Field(discriminator=
 # Approval and run state                                                      #
 # --------------------------------------------------------------------------- #
 class ApprovalRecord(StrictModel):
+    """One human decision on one exact report version (bound by its SHA-256)."""
+
     decision: Literal["approve", "reject"]
     report_sha256: Sha256
     decided_at: AwareDatetime
+    run_id: str | None = None
+    reviewer: str | None = None
+    reason: str | None = None  # required for reject (checked in triage.review)
 
     @field_validator("decided_at")
     @classmethod

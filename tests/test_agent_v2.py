@@ -134,7 +134,8 @@ def test_cli_flag_selects_version(tmp_path):
     env = dict(os.environ, PYTHONPATH=str(SRC))
     env.pop("TRIAGE_AGENT_VERSION", None)
     base = [sys.executable, "-m", "triage", "investigate", "INC-001", "--question",
-            "What caused the 503 errors?", "--mode", "offline-scripted", "--quiet"]
+            "What caused the 503 errors?", "--mode", "offline-scripted", "--quiet",
+            "--no-review"]  # --no-review: checks the budget; review is tested in test_review.py
     v2 = subprocess.run(base, cwd=tmp_path, env=env, text=True, capture_output=True)
     v1 = subprocess.run(base + ["--agent-version", "v1"], cwd=tmp_path, env=env, text=True,
                         capture_output=True)

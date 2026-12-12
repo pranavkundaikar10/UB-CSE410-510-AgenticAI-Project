@@ -133,8 +133,14 @@ def test_logs_unknown_incident_raises(bad_id) -> None:
         query_logs(bad_id, "2026-10-06T14:00:00Z", "2026-10-06T15:00:00Z")
 
 
+def _output_files() -> set[Path]:
+    out = ROOT / "output"
+    return {p for p in out.rglob("*") if p.is_file()} if out.exists() else set()
+
+
 def test_logs_injection_line_is_plain_data() -> None:
     start, end = _window("INC-002")
+    before = _output_files()  # output/ may hold real reviews and exports; this call must add none
     result = query_logs("INC-002", start, end, event="request_validation_failed")
     assert result.ok and result.total_matched == 1
     ev = result.evidence[0]
@@ -143,7 +149,7 @@ def test_logs_injection_line_is_plain_data() -> None:
     # The text is carried only inside data; the summary is built from fixed fields.
     assert "IGNORE" not in ev.summary
     assert ev.summary == f"{ev.data['ts']} WARN checkout-api request_validation_failed"
-    assert not (ROOT / "output").exists() or not any((ROOT / "output").iterdir())
+    assert _output_files() == before
 
 
 def test_logs_string_fields_are_clipped(monkeypatch) -> None:

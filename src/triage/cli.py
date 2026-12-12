@@ -58,6 +58,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="force the per-step status lines on stderr (they are on by default when stderr is a terminal)")
     investigation.add_argument("--quiet", action="store_true",
         help="turn the status lines off; wins over --progress")
+    investigation.add_argument("--no-review", action="store_true",
+        help="development only: end at the unapproved draft instead of pausing FULL and PARTIAL "
+             "drafts for human review (nothing can then be exported)")
+    review = sub.add_parser("review", help="approve or reject a draft paused for human review",
+        description="Record one human decision on a run that ended AWAITING REVIEW. An approved, "
+        "unchanged report is exported to output/reports/; nothing else is ever written. "
+        "A decision more than 24 hours after the pause is refused (review_expired).")
+    review.add_argument("run_id", help="the 32-character run id printed by investigate")
+    review.add_argument("--reviewer", required=True, help="your name; recorded with the decision")
+    review.add_argument("--decision", required=True, choices=["approve", "reject"])
+    review.add_argument("--reason", help="why; required to reject")
     return parser
 
 
@@ -76,13 +87,25 @@ def _use_color() -> bool:
     return sys.stdout.isatty() and "NO_COLOR" not in os.environ
 
 
-_COLORS = {"SUCCESS": "32", "BLOCKED": "33", "REFUSED": "33", "FAILED": "31"}
+_COLORS = {"SUCCESS": "32", "BLOCKED": "33", "REFUSED": "33", "REJECTED": "33", "FAILED": "31"}
 
 
 def verdict_line(outcome: Outcome, *, color: bool = False) -> str:
     """The last stdout line. SUCCESS only means a validated, unapproved draft exists."""
     report = outcome.report
-    if outcome.status == "draft_ready" and report is not None:
+    if outcome.status == "awaiting_review" and report is not None:
+        keyword = "SUCCESS"
+        kind = (f"diagnosed: {report.family}" if report.status == "diagnosed"
+                else report.status)
+        rest = f"validated draft awaiting human review ({kind}); run {outcome.state['run_id']}"
+    elif outcome.status == "exported":
+        keyword = "SUCCESS"
+        rest = f"report approved by a person and exported to {outcome.state['export_path']}"
+    elif outcome.status == "rejected":
+        keyword, rest = "REJECTED", "the reviewer rejected the report; nothing was exported"
+    elif outcome.status == "export_blocked":
+        keyword, rest = "BLOCKED", outcome.state["halt_reason"] or "export blocked"
+    elif outcome.status == "draft_ready" and report is not None:
         keyword = "SUCCESS"
         if report.status == "diagnosed":
             rest = f"validated draft ready for human review (diagnosed: {report.family})"
@@ -147,14 +170,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 start=args.start, end=args.end, mode=args.mode,
                 llm=FakeLLM(args.scenario) if args.mode == "offline-scripted" else None,
                 progress=_print_progress if _show_progress(args) else None,
-                agent_version=args.agent_version, disabled_sources=args.disable_source)
+                agent_version=args.agent_version, disabled_sources=args.disable_source,
+                review=not args.no_review)
         except OSError:
             print("error: could not create or write the run trace in logs/", file=sys.stderr)
             return 1
         print(outcome.render())
         print(verdict_line(outcome, color=_use_color()))
-        if outcome.status == "draft_ready":
+        if outcome.status in ("draft_ready", "awaiting_review"):
             return 0
         return 2 if outcome.status in ("invalid_input", "config_error") else 1
+    if args.command == "review":
+        from triage.graph import resume_review
+        from triage.review import ReviewError
+
+        try:
+            outcome = resume_review(args.run_id, args.decision, args.reviewer, args.reason)
+        except ReviewError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        except OSError:
+            print("error: could not read the saved review state or write the trace", file=sys.stderr)
+            return 1
+        print(outcome.render())
+        print(verdict_line(outcome, color=_use_color()))
+        return 0 if outcome.status in ("exported", "rejected") else 1
     parser.print_help()
     return 0

@@ -18,14 +18,17 @@ from triage.progress import format_progress
 class TraceWriter:
     def __init__(self, path: Path, run_id: str, mode: str, model: str | None,
                  secrets: tuple[str, ...] = (),
-                 progress: Callable[[str], None] | None = None) -> None:
+                 progress: Callable[[str], None] | None = None, append: bool = False) -> None:
+        """append=True continues an existing trace (a run resumed after human review)."""
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path, self.run_id, self.mode, self.model = path, run_id, mode, model
         self.secrets = tuple(s for s in (*secrets, os.getenv("LLM_API_KEY"),
                                         os.getenv("OPENAI_API_KEY")) if s)
         self.progress = progress  # optional sink for one short line per event
         self.started = time.perf_counter()
-        self.stream = path.open("x", encoding="utf-8")
+        if append and not path.is_file():
+            raise FileNotFoundError(path)
+        self.stream = path.open("a" if append else "x", encoding="utf-8")
 
     def clean(self, value: Any) -> Any:
         if isinstance(value, str):
