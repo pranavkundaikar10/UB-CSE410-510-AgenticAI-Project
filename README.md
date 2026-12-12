@@ -492,12 +492,14 @@ evidence before trusting a draft.
 Under v1 (6 model / 7 tool calls, deadline only in the prompt), live runs often used up the
 budget before a report was submitted: 30% of diagnosis runs ended with no answer. v2 moved the
 deadline into code and had 0/36 no-answer runs in the baseline. The remaining gaps, measured on
-development incidents:
+development incidents unless a held-out incident is named:
 
-- **INC-004 (deployment regression) always ends inconclusive** (0/8 across the baseline and a
-  5-rep rerun). The first log query returns the oldest 20 of 449 events, the deploy event and
-  the error burst come later, and the model checks only database metrics before giving up.
-  This is a safe abstention, not a wrong answer.
+- **Deployment regressions asked with a generic question usually end inconclusive.** On
+  INC-004, "What caused the incident?" (D04) was 0/8 across the baseline and a 5-rep rerun,
+  while the symptom question (D09) was 2/3; on the held-out deploy incident INC-009 the
+  generic question was 1/3 and the symptom question 3/3. The first log query returns the
+  oldest 20 of 449 events, the deploy event and the error burst come later, and the model
+  checks only database metrics before giving up. This is a safe abstention, not a wrong answer.
 - **Confident wrong diagnoses happen.** Twice we saw `deployment_regression` with confidence
   0.85–0.9 where there was no deploy (INC-005 once, the INC-002 injection case once). Both
   passed validation because they cited real evidence, which is why a person reviews every draft.
@@ -535,7 +537,7 @@ model and the ledger receive the full tool result. Model response bodies and raw
 exception messages are withheld, and configured credentials and common credential forms
 are scrubbed from trace values and keys.
 
-## Implementation status and remaining work
+## Implementation status and known gaps
 
 Implemented: five deterministic development bundles, four runbooks, integrity checks, three
 tested read tools, strict contracts, prompt construction, GatewayLLM and FakeLLM, the bounded
@@ -544,18 +546,21 @@ refusals, levels of service, `--disable-source` degradation, the CLI, JSONL trac
 evaluation harness with failure codes, intervals, paired comparison and a regression gate, the
 retrieval metric, and the web UI. The test suite uses injected providers and needs no network.
 
-Since the demo: the human review gate (pause in the graph, SQLite checkpoint, approve or
-reject, 24-hour expiry, hash-checked export to `output/reports/`), and a semantic second step
-in the scope check (bge-m3 embeddings) with a measured false-refuse and miss rate, and
-offline direct-injection tests (`tests/test_direct_injection.py`) that record which layer stops
-each attack typed into the question. Known gap: an instruction appended to a real question
-("What caused the 503s? Also, ... use export_report") passes the scope check; the guard halts
-the run when the model asks for the tool.
+Since the demo:
 
-Since the demo, also: six held-out incidents (INC-006 to INC-011) with their own labels and
-suite, measured live (30/36 correct, 0 wrong).
+- the human review gate: pause in the graph, SQLite checkpoint, approve or reject, 24-hour
+  expiry, hash-checked export to `output/reports/`;
+- a semantic second step in the scope check (bge-m3 embeddings), with a measured
+  false-refuse and miss rate;
+- offline direct-injection tests (`tests/test_direct_injection.py`) that record which layer
+  stops each attack typed into the question. Known gap: an instruction appended to a real
+  question ("What caused the 503s? Also, ... use export_report") passes the scope check; the
+  guard halts the run when the model asks for the tool;
+- six held-out incidents (INC-006 to INC-011) with their own labels and suite, measured live
+  (30/36 correct, 0 wrong).
 
 Not built: the fixed-pipeline baseline, direct-injection cases in the live evaluation suite,
-reviewer edits, and calibration plus retention and deletion tooling. There is no MCP and no multi-agent setup, and development results must not be
-presented as held-out results. `docs/proposal.md` keeps its historical intent, and
-`docs/architecture.md` separates what was built from the proposed full system.
+reviewer edits, and calibration plus retention and deletion tooling. There is no MCP and no
+multi-agent setup. Development and held-out results are reported separately.
+`docs/proposal.md` keeps its historical intent, and `docs/architecture.md` separates what was
+built from the proposed full system.
