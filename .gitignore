@@ -1,7 +1,10 @@
-# Secrets and local config
+# Secrets and local config (including editor backups, which can hold a copy of the key)
 .env
 .env.*
 !.env.example
+.env~
+*~
+\#*#
 CLAUDE.md
 
 # Virtual environments
@@ -27,3 +30,8 @@ output/
 *.ipynb
 *.zip
 .DS_Store
+
+# Personal course material and notes (not part of the submission)
+reference information/
+Week12_Checkpoint_Checkoff_Rubric.html/
+T06 Incident Triage Agent Demo Day 2.pdf

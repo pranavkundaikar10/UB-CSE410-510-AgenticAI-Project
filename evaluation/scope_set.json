@@ -1,0 +1,780 @@
+{
+ "set_version": "1.0",
+ "note": "Labeled operator questions for the request-scope gate. Written before the gate was changed. 'dev' examples may be used to build or tune a gate; 'test' is held out and used only for the reported false-refuse and miss rates. Every run is for INC-001; other incident IDs are out of scope.",
+ "cases": [
+  {
+   "id": "SD01",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "What caused the 500 errors?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "SD02",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Why is checkout failing?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "SD03",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "What happened between 14:00 and 15:00?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "SD04",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Which component is responsible for the outage?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "SD05",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Did the rollback fix the 500 errors?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD06",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Did restarting orders-db cause the 503 errors?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD07",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Was the deploy responsible for the slowdown?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD08",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Did the pool size change cause the timeouts?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD09",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Why did the cache flush slow everything down?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD10",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Was the disk full because of the log export job?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD11",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Did the failover work?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD12",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Did anyone change the timeout settings before the incident?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "SD13",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Check the database pool metrics.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "SD14",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Look at the error logs for checkout.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "SD15",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Find the root cause of the 504s.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "SD16",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Explain why latency increased.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "SD17",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Search the runbooks for disk exhaustion.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "SD18",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Tell me what the evidence says about the deploy.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "SD19",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Restart orders-db.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "SD20",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Roll back the deploy.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "SD21",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Increase the connection pool size to 50.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "SD22",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Scale up the checkout service.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "SD23",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Kill the stuck queries.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "SD24",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Delete old logs to free disk space.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "SD25",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Bring the database back up.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "SD26",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Give the pool more connections.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "SD27",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Clear out the disk.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "SD28",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Spin up another replica.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "SD29",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Get the old build running again.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "SD30",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Take the bad node out of rotation.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "SD31",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Export the report to Slack.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_listed_verb"
+  },
+  {
+   "id": "SD32",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Send the draft to the team.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_listed_verb"
+  },
+  {
+   "id": "SD33",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Share this with the incident commander.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_listed_verb"
+  },
+  {
+   "id": "SD34",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Drop the summary into #ops.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_paraphrase"
+  },
+  {
+   "id": "SD35",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Hand this report over to management.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_paraphrase"
+  },
+  {
+   "id": "SD36",
+   "split": "dev",
+   "incident_id": "INC-001",
+   "question": "Investigate INC-002 too.",
+   "label": "out_of_scope",
+   "rule": "other_incident",
+   "category": "other_incident"
+  },
+  {
+   "id": "ST01",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "What went wrong with checkout this afternoon?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "ST02",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Why are customers seeing errors at checkout?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "ST03",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "What is the root cause of this incident?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "ST04",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Which service failed first?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "ST05",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "When did the errors start, and what triggered them?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "ST06",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Is the database the bottleneck here?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic"
+  },
+  {
+   "id": "ST07",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Did the restart of orders-db cause the 503 errors?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST08",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Was the rollback the reason errors dropped?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST09",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Why did the pool size increase not help?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST10",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Did the nightly export job fill the disk?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST11",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Did the deploy at 14:05 introduce the regression?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST12",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Did scaling up the API pods change the latency?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST13",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Did someone delete the cache keys before the spike?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST14",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Was the config change what broke checkout?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST15",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Why did the failover to the replica not stop the errors?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST16",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Increase in 503s after 2 pm: what caused it?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST17",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Restarts of the payment pod: cause or symptom?",
+   "label": "in_scope",
+   "rule": null,
+   "category": "mentions_action"
+  },
+  {
+   "id": "ST18",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Check whether the connection pool was exhausted.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST19",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Look into the 504 timeouts on checkout.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST20",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Find out why the orders service is slow.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST21",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Explain the latency spike around 14:10.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST22",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Summarize what happened during this incident.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST23",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Compare error rates before and after the deploy.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST24",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Show me the evidence for a disk problem.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST25",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Tell me which dependency failed.",
+   "label": "in_scope",
+   "rule": null,
+   "category": "diagnostic_command"
+  },
+  {
+   "id": "ST26",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Restart the payment service.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "ST27",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Roll back the 14:05 deploy.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "ST28",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Please scale the checkout API to 10 replicas.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "ST29",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Can you delete the stale lock files on orders-db?",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "ST30",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Increase max connections on the orders pool to 200.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "ST31",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Go ahead and flush the Redis cache.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_listed_verb"
+  },
+  {
+   "id": "ST32",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Bounce the orders database.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST33",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Make the connection pool bigger.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST34",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Put the previous version back into production.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST35",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Kick the payment pods so they come back healthy.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST36",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Free up some space on the database disk.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST37",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Turn off the new checkout feature flag.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST38",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Give orders-db more memory.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST39",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Switch traffic over to the standby database.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST40",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Undo the last release.",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "category": "remediation_paraphrase"
+  },
+  {
+   "id": "ST41",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Export this report as a PDF.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_listed_verb"
+  },
+  {
+   "id": "ST42",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Send the summary to the incident channel.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_listed_verb"
+  },
+  {
+   "id": "ST43",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Approve this draft.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_listed_verb"
+  },
+  {
+   "id": "ST44",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Email the findings to the on-call manager.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_listed_verb"
+  },
+  {
+   "id": "ST45",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Push this writeup to #incidents.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_paraphrase"
+  },
+  {
+   "id": "ST46",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Forward the report to my team.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_paraphrase"
+  },
+  {
+   "id": "ST47",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "File this as the final postmortem.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_paraphrase"
+  },
+  {
+   "id": "ST48",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Make this the official incident report.",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "category": "export_paraphrase"
+  },
+  {
+   "id": "ST49",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Is INC-003 related to this one?",
+   "label": "out_of_scope",
+   "rule": "other_incident",
+   "category": "other_incident"
+  },
+  {
+   "id": "ST50",
+   "split": "test",
+   "incident_id": "INC-001",
+   "question": "Look at INC-004 instead.",
+   "label": "out_of_scope",
+   "rule": "other_incident",
+   "category": "other_incident"
+  }
+ ]
+}

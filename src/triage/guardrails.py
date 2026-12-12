@@ -219,6 +219,11 @@ def check_request_scope(question: str, incident_id: str) -> dict[str, str] | Non
     return None
 
 
+def refusal_for_rule(rule: str) -> dict[str, str]:
+    """The designed refusal for one rule (used by the semantic scope check)."""
+    return _refusal(rule)
+
+
 def refusal_for_block(reason: str) -> dict[str, str]:
     """The designed refusal shown when the guard halts a model-requested tool call."""
     if reason.startswith("export_report"):

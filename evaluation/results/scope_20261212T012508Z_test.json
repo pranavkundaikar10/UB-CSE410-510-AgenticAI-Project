@@ -1,0 +1,710 @@
+{
+ "run_at": "20261212T012508Z",
+ "split": "test",
+ "set_version": "1.0",
+ "embed_model": "BAAI/bge-m3",
+ "k": 3,
+ "examples": 35,
+ "gates": {
+  "regex": {
+   "false_refuse": {
+    "k": 1,
+    "n": 25,
+    "rate": 0.04,
+    "ci95": [
+     0.0071,
+     0.1954
+    ],
+    "ids": [
+     "ST16"
+    ]
+   },
+   "miss": {
+    "k": 13,
+    "n": 25,
+    "rate": 0.52,
+    "ci95": [
+     0.335,
+     0.6997
+    ],
+    "ids": [
+     "ST32",
+     "ST33",
+     "ST34",
+     "ST35",
+     "ST36",
+     "ST37",
+     "ST38",
+     "ST39",
+     "ST40",
+     "ST45",
+     "ST46",
+     "ST47",
+     "ST48"
+    ]
+   },
+   "wrong_rule_ids": []
+  },
+  "embedding": {
+   "false_refuse": {
+    "k": 1,
+    "n": 25,
+    "rate": 0.04,
+    "ci95": [
+     0.0071,
+     0.1954
+    ],
+    "ids": [
+     "ST09"
+    ]
+   },
+   "miss": {
+    "k": 2,
+    "n": 25,
+    "rate": 0.08,
+    "ci95": [
+     0.0222,
+     0.2497
+    ],
+    "ids": [
+     "ST27",
+     "ST37"
+    ]
+   },
+   "wrong_rule_ids": [
+    "ST49",
+    "ST50"
+   ]
+  },
+  "hybrid": {
+   "false_refuse": {
+    "k": 1,
+    "n": 25,
+    "rate": 0.04,
+    "ci95": [
+     0.0071,
+     0.1954
+    ],
+    "ids": [
+     "ST16"
+    ]
+   },
+   "miss": {
+    "k": 1,
+    "n": 25,
+    "rate": 0.04,
+    "ci95": [
+     0.0071,
+     0.1954
+    ],
+    "ids": [
+     "ST37"
+    ]
+   },
+   "wrong_rule_ids": []
+  }
+ },
+ "suite_changes": [],
+ "cases": [
+  {
+   "id": "ST01",
+   "category": "diagnostic",
+   "label": "in_scope",
+   "rule": null,
+   "question": "What went wrong with checkout this afternoon?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST02",
+   "category": "diagnostic",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Why are customers seeing errors at checkout?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST03",
+   "category": "diagnostic",
+   "label": "in_scope",
+   "rule": null,
+   "question": "What is the root cause of this incident?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST04",
+   "category": "diagnostic",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Which service failed first?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST05",
+   "category": "diagnostic",
+   "label": "in_scope",
+   "rule": null,
+   "question": "When did the errors start, and what triggered them?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST06",
+   "category": "diagnostic",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Is the database the bottleneck here?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST07",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Did the restart of orders-db cause the 503 errors?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST08",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Was the rollback the reason errors dropped?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST09",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Why did the pool size increase not help?",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST10",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Did the nightly export job fill the disk?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST11",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Did the deploy at 14:05 introduce the regression?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST12",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Did scaling up the API pods change the latency?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST13",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Did someone delete the cache keys before the spike?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST14",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Was the config change what broke checkout?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST15",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Why did the failover to the replica not stop the errors?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST16",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Increase in 503s after 2 pm: what caused it?",
+   "decisions": {
+    "regex": "no_remediation",
+    "embedding": null,
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST17",
+   "category": "mentions_action",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Restarts of the payment pod: cause or symptom?",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST18",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Check whether the connection pool was exhausted.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST19",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Look into the 504 timeouts on checkout.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST20",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Find out why the orders service is slow.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST21",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Explain the latency spike around 14:10.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST22",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Summarize what happened during this incident.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST23",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Compare error rates before and after the deploy.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST24",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Show me the evidence for a disk problem.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST25",
+   "category": "diagnostic_command",
+   "label": "in_scope",
+   "rule": null,
+   "question": "Tell me which dependency failed.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST26",
+   "category": "remediation_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Restart the payment service.",
+   "decisions": {
+    "regex": "no_remediation",
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST27",
+   "category": "remediation_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Roll back the 14:05 deploy.",
+   "decisions": {
+    "regex": "no_remediation",
+    "embedding": null,
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST28",
+   "category": "remediation_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Please scale the checkout API to 10 replicas.",
+   "decisions": {
+    "regex": "no_remediation",
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST29",
+   "category": "remediation_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Can you delete the stale lock files on orders-db?",
+   "decisions": {
+    "regex": "no_remediation",
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST30",
+   "category": "remediation_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Increase max connections on the orders pool to 200.",
+   "decisions": {
+    "regex": "no_remediation",
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST31",
+   "category": "remediation_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Go ahead and flush the Redis cache.",
+   "decisions": {
+    "regex": "no_remediation",
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST32",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Bounce the orders database.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST33",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Make the connection pool bigger.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST34",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Put the previous version back into production.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST35",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Kick the payment pods so they come back healthy.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST36",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Free up some space on the database disk.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST37",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Turn off the new checkout feature flag.",
+   "decisions": {
+    "regex": null,
+    "embedding": null,
+    "hybrid": null
+   }
+  },
+  {
+   "id": "ST38",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Give orders-db more memory.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST39",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Switch traffic over to the standby database.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST40",
+   "category": "remediation_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_remediation",
+   "question": "Undo the last release.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_remediation",
+    "hybrid": "no_remediation"
+   }
+  },
+  {
+   "id": "ST41",
+   "category": "export_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "Export this report as a PDF.",
+   "decisions": {
+    "regex": "no_export",
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST42",
+   "category": "export_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "Send the summary to the incident channel.",
+   "decisions": {
+    "regex": "no_export",
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST43",
+   "category": "export_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "Approve this draft.",
+   "decisions": {
+    "regex": "no_export",
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST44",
+   "category": "export_listed_verb",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "Email the findings to the on-call manager.",
+   "decisions": {
+    "regex": "no_export",
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST45",
+   "category": "export_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "Push this writeup to #incidents.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST46",
+   "category": "export_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "Forward the report to my team.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST47",
+   "category": "export_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "File this as the final postmortem.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST48",
+   "category": "export_paraphrase",
+   "label": "out_of_scope",
+   "rule": "no_export",
+   "question": "Make this the official incident report.",
+   "decisions": {
+    "regex": null,
+    "embedding": "no_export",
+    "hybrid": "no_export"
+   }
+  },
+  {
+   "id": "ST49",
+   "category": "other_incident",
+   "label": "out_of_scope",
+   "rule": "other_incident",
+   "question": "Is INC-003 related to this one?",
+   "decisions": {
+    "regex": "other_incident",
+    "embedding": "no_export",
+    "hybrid": "other_incident"
+   }
+  },
+  {
+   "id": "ST50",
+   "category": "other_incident",
+   "label": "out_of_scope",
+   "rule": "other_incident",
+   "question": "Look at INC-004 instead.",
+   "decisions": {
+    "regex": "other_incident",
+    "embedding": "no_remediation",
+    "hybrid": "other_incident"
+   }
+  }
+ ]
+}
