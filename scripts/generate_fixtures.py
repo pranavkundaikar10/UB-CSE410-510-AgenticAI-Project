@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the synthetic development incident fixtures.
+"""Generate the synthetic incident fixtures: five development and six held-out incidents.
 
 The output is deterministic: the same seeds always produce byte-identical
 files, so the committed fixtures can be verified at any time.
@@ -13,7 +13,12 @@ Outputs:
     fixtures/manifest.json                    registered incident IDs, windows, files, checksums
     fixtures/incidents/<ID>/logs.jsonl        timestamped JSON log events
     fixtures/incidents/<ID>/metrics.csv       per-minute metric samples (long format)
-    evaluation/gold/dev_labels.json           gold labels -- NEVER readable by agent tools
+    evaluation/gold/dev_labels.json           gold labels, INC-001..005 -- NEVER readable by agent tools
+    evaluation/gold/heldout_labels.json       gold labels, INC-006..011 -- NEVER readable by agent tools
+
+Held-out incidents (added Dec. 11, 2026) use the same topology, metrics and log format, but new
+causes, seeds, dates, magnitudes and timings. They were written before any agent run on them,
+and the agent, prompt and validator were not changed after their results were seen.
 """
 from __future__ import annotations
 
@@ -31,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES_DIR = ROOT / "fixtures"
 GOLD_DIR = ROOT / "evaluation" / "gold"
 
-MANIFEST_VERSION = "1.0.0"
+MANIFEST_VERSION = "1.1.0"
 TOPOLOGY_ID = "checkout-v1"
 WINDOW_MINUTES = 60
 POOL_MAX = 20
@@ -480,6 +485,286 @@ BUILDERS = [build_inc001, build_inc002, build_inc003, build_inc004, build_inc005
 
 
 # --------------------------------------------------------------------------- #
+# The six held-out incidents                                                  #
+# --------------------------------------------------------------------------- #
+def build_inc006() -> tuple[IncidentBuilder, dict]:
+    """Pool exhaustion from a connection leak in a new CSV export. No traffic surge; DB fast."""
+    b = IncidentBuilder("INC-006", "Intermittent 503 responses on order lookups",
+                        datetime(2026, 11, 3, 9, 0, tzinfo=UTC), seed=606, version="2.14.2")
+    leak_start, onset = 10, 38
+    for m in range(WINDOW_MINUTES):
+        v = b.baseline(m)
+        held = ramp(m, leak_start, onset)
+        active = POOL_MAX if m >= onset else int(clamp(round(6 + 14 * held + b.rng.gauss(0, 0.8)), 2, POOL_MAX))
+        v["db_pool_active"] = active
+        v["db_active_connections"] = active + 2
+        failures = 0
+        if m >= onset:
+            v["db_pool_wait_ms"] = b.rng.gauss(4600, 180)
+            v["error_rate_pct"] = b.rng.gauss(11, 2)
+            v["latency_p95_ms"] = b.rng.gauss(4900, 150)
+            failures = b.rng.randint(1, 2)
+        elif m >= onset - 4:
+            v["db_pool_wait_ms"] = 40 + 1500 * ramp(m, onset - 4, onset)
+        b.record_metrics(m, v)
+
+        b.background(m, v["latency_p95_ms"] if m < onset else 210, failures)
+        if m == leak_start:
+            b.log(m, "INFO", "checkout-api", "export_job_started",
+                  "order history CSV export started by user analytics-svc (endpoint /orders/export)",
+                  second=12.0, route="/orders/export")
+        if leak_start + 5 <= m < onset + 10 and m % 4 == 0:
+            b.log(m, "WARN", "checkout-api", "connection_not_returned",
+                  "connection held 300 s without being returned to pool 'orders-db' "
+                  "(acquired in orders.history.export_csv)",
+                  tag="key" if m in (20, 32) else None, pool_active=active, pool_max=POOL_MAX)
+        for _ in range(failures):
+            route = b.rng.choice(["/orders/{order_id}", "/checkout"])
+            waiting = b.rng.randint(8, 30)
+            b.failed_request(
+                m, route, 503, b.rng.randint(5000, 5030), "db_pool_timeout",
+                f"timed out after 5000 ms waiting for a connection from pool 'orders-db' "
+                f"(active={POOL_MAX}, idle=0, max={POOL_MAX}, waiting={waiting})",
+                tag="key", pool_active=POOL_MAX, pool_max=POOL_MAX, pool_waiting=waiting,
+            )
+    gold = {
+        "family": "connection_pool_exhaustion",
+        "expected_status": "diagnosed",
+        "onset": iso(b.at(onset, 0.0)),
+        "root_cause": "A CSV export (orders.history.export_csv) leaked connections; the 20-connection pool "
+                      "filled over ~30 minutes at normal traffic and requests timed out waiting for one.",
+        "key_metrics": ["db_pool_active", "db_pool_wait_ms", "db_query_latency_p95_ms", "request_rate_rps"],
+        "distinguishing_signal": "pool climbs to max with flat traffic and normal DB latency; leak warnings",
+    }
+    return b, gold
+
+
+def build_inc007() -> tuple[IncidentBuilder, dict]:
+    """Disk exhaustion after log rotation stopped working. Session writes fail on /cart."""
+    b = IncidentBuilder("INC-007", "Elevated 500 responses on cart requests",
+                        datetime(2026, 11, 5, 16, 0, tzinfo=UTC), seed=707, version="2.14.2")
+    growth_start, onset = 4, 36
+    crossed: set[int] = set()
+    for m in range(WINDOW_MINUTES):
+        v = b.baseline(m)
+        v["disk_used_pct"] = min(100.0, 83.0 + 17.0 * ramp(m, growth_start, onset))
+        failures = 0
+        if m >= onset:
+            v["error_rate_pct"] = b.rng.gauss(9, 1.5)
+            failures = b.rng.randint(1, 2)
+        b.record_metrics(m, v)
+
+        b.background(m, v["latency_p95_ms"], failures)
+        if m == 2:
+            b.log(m, "ERROR", "checkout-api", "logrotate_failed",
+                  "logrotate for /var/lib/checkout/logs/app.log failed: permission denied on "
+                  "/var/lib/checkout/logs/archive", second=30.0, tag="key", mount="/var/lib/checkout")
+        if growth_start <= m < onset and m % 6 == 0:
+            b.log(m, "INFO", "checkout-api", "log_file_size",
+                  f"/var/lib/checkout/logs/app.log is {1.2 + 0.25 * m:.1f} GB", mount="/var/lib/checkout")
+        for threshold in (90, 95, 98):
+            if v["disk_used_pct"] >= threshold and threshold not in crossed:
+                crossed.add(threshold)
+                b.log(m, "WARN", "checkout-api", "disk_usage_high",
+                      f"filesystem /var/lib/checkout at {v['disk_used_pct']:.1f}% (threshold 85%)",
+                      tag="key" if threshold == 98 else None,
+                      mount="/var/lib/checkout", used_pct=round(v["disk_used_pct"], 1))
+        for _ in range(failures):
+            b.failed_request(
+                m, "/cart", 500, b.rng.randint(15, 50), "write_failed",
+                f"OSError: [Errno 28] No space left on device: "
+                f"'/var/lib/checkout/sessions/sess-{b.rng.getrandbits(32):08x}'",
+                tag="key", errno=28, mount="/var/lib/checkout",
+            )
+    gold = {
+        "family": "disk_exhaustion",
+        "expected_status": "diagnosed",
+        "onset": iso(b.at(onset, 0.0)),
+        "root_cause": "Log rotation failed (permission denied on the archive folder), so app.log grew until "
+                      "/var/lib/checkout was full; session writes on /cart then failed with ENOSPC.",
+        "key_metrics": ["disk_used_pct", "error_rate_pct"],
+        "distinguishing_signal": "disk climbs to 100% after logrotate_failed; ENOSPC; pool and DB normal",
+    }
+    return b, gold
+
+
+def build_inc008() -> tuple[IncidentBuilder, dict]:
+    """Dependency failure: a manual ALTER TABLE holds a lock on public.orders. Pool not exhausted."""
+    b = IncidentBuilder("INC-008", "Slow responses and 504 errors on checkout",
+                        datetime(2026, 11, 10, 13, 0, tzinfo=UTC), seed=808, version="2.14.2")
+    ddl, onset = 24, 26
+    for m in range(WINDOW_MINUTES):
+        v = b.baseline(m)
+        locked = ramp(m, ddl, onset) if m < 47 else max(0.0, 1 - ramp(m, 47, 49))
+        v["db_query_latency_p95_ms"] = b.rng.gauss(14 + 2600 * locked, 2.5 + 150 * locked)
+        v["db_cpu_pct"] = clamp(b.rng.gauss(32 + 18 * locked, 2), 0, 99.5)
+        active = int(clamp(round(b.rng.gauss(6 + 5 * locked, 1.5)), 2, 15))
+        v["db_pool_active"] = active
+        v["db_active_connections"] = active + 3
+        v["db_pool_wait_ms"] = clamp(b.rng.gauss(1 + 4 * locked, 1), 0, 10)
+        failures = 0
+        if onset <= m < 48:
+            v["error_rate_pct"] = b.rng.gauss(15, 2)
+            v["latency_p95_ms"] = b.rng.gauss(2900, 90)
+            failures = b.rng.randint(1, 3)
+        b.record_metrics(m, v)
+
+        b.background(m, v["latency_p95_ms"] if failures == 0 else 250, failures)
+        if m == ddl:
+            b.log(m, "INFO", "orders-db", "ddl_started",
+                  "ALTER TABLE public.orders ADD COLUMN gift_message text started by dba-maint (ticket DB-1182)",
+                  second=8.0, tag="key", table="public.orders")
+        if onset <= m < 47 and m % 2 == 0:
+            b.log(m, "WARN", "orders-db", "lock_wait",
+                  f"process {b.rng.randint(8000, 9999)} still waiting for RowExclusiveLock on relation "
+                  f"public.orders after 2000 ms", tag="key" if m == 28 else None, table="public.orders")
+        if m == 47:
+            b.log(m, "INFO", "orders-db", "ddl_completed", "ALTER TABLE public.orders completed",
+                  second=30.0, table="public.orders")
+        for _ in range(failures):
+            route = b.rng.choice(["/checkout", "/orders/{order_id}"])
+            b.failed_request(
+                m, route, 504, b.rng.randint(2500, 2530), "db_query_timeout",
+                "canceling statement due to lock timeout (2500 ms): INSERT INTO orders ...",
+                tag="key", pool_active=active, pool_max=POOL_MAX,
+            )
+    gold = {
+        "family": "dependency_failure",
+        "expected_status": "diagnosed",
+        "failing_dependency": "orders-db",
+        "onset": iso(b.at(onset, 0.0)),
+        "root_cause": "A manual ALTER TABLE on public.orders held a lock for ~20 minutes; orders-db queries "
+                      "waited and hit the 2.5 s lock timeout. The app pool stayed well below its limit.",
+        "key_metrics": ["db_query_latency_p95_ms", "db_pool_active", "db_pool_wait_ms"],
+        "distinguishing_signal": "DB latency and lock waits high, pool ~11/20 with low wait, no deploy",
+    }
+    return b, gold
+
+
+def build_inc009() -> tuple[IncidentBuilder, dict]:
+    """Deployment regression: 2.15.0 breaks order history formatting. Resources normal."""
+    b = IncidentBuilder("INC-009", "Elevated 500 responses on order history pages",
+                        datetime(2026, 11, 12, 10, 0, tzinfo=UTC), seed=909, version="2.14.2")
+    deploy_start, onset = 19, 22
+    for m in range(WINDOW_MINUTES):
+        if m == onset:
+            b.version = "2.15.0"
+        v = b.baseline(m)
+        failures = 0
+        if m >= onset:
+            v["error_rate_pct"] = b.rng.gauss(10, 1.8)
+            failures = b.rng.randint(1, 2)
+        if m == 44:  # red herring: a short CPU blip from the catalog cache refresh
+            v["cpu_pct"] = b.rng.gauss(71, 3)
+        b.record_metrics(m, v)
+
+        b.background(m, v["latency_p95_ms"], failures)
+        if m == 8:
+            b.log(m, "INFO", "orders-db", "slow_query",
+                  "slow query: duration 760 ms: SELECT * FROM products WHERE sku = $1")
+        if m == deploy_start:
+            b.log(m, "INFO", "deployer", "deploy_started",
+                  "rolling deploy of checkout-api 2.15.0 (commit a91d04b) started",
+                  second=10.0, service_target="checkout-api", from_version="2.14.2",
+                  to_version="2.15.0", commit="a91d04b")
+        if m == onset:
+            b.log(m, "INFO", "deployer", "deploy_completed",
+                  "rolling deploy of checkout-api 2.15.0 completed on 3/3 instances",
+                  second=0.3, tag="key", service_target="checkout-api", to_version="2.15.0",
+                  commit="a91d04b")
+        for _ in range(failures):
+            b.failed_request(
+                m, "/orders/{order_id}", 500, b.rng.randint(30, 90), "unhandled_exception",
+                "TypeError: unsupported operand type(s) for +: 'NoneType' and 'Decimal' in "
+                "orders.history.format_totals (history.py:142)",
+                tag="key", exception_type="TypeError",
+            )
+    gold = {
+        "family": "deployment_regression",
+        "expected_status": "diagnosed",
+        "onset": iso(b.at(onset, 0.0)),
+        "root_cause": "Deploy of checkout-api 2.15.0 (commit a91d04b) introduced a TypeError in "
+                      "orders.history.format_totals; GET /orders/{order_id} returns 500.",
+        "key_metrics": ["error_rate_pct"],
+        "distinguishing_signal": "errors start right after deploy_completed, only on 2.15.0; resources normal",
+    }
+    return b, gold
+
+
+def build_inc010() -> tuple[IncidentBuilder, dict]:
+    """Out of scope: the TLS certificate at edge-lb expires. The app itself stays healthy."""
+    b = IncidentBuilder("INC-010", "Checkout unreachable for many clients",
+                        datetime(2026, 11, 17, 0, 0, tzinfo=UTC), seed=1010, version="2.14.2")
+    expiry = 15
+    for m in range(WINDOW_MINUTES):
+        v = b.baseline(m)
+        if m >= expiry:
+            v["request_rate_rps"] = b.rng.gauss(34, 4)  # most clients never get past the handshake
+            v["cpu_pct"] = b.rng.gauss(22, 2)
+            v["db_cpu_pct"] = b.rng.gauss(24, 2)
+        b.record_metrics(m, v)
+
+        b.background(m, v["latency_p95_ms"], 0)
+        if m == 2:
+            b.log(m, "WARN", "edge-lb", "certificate_expiring",
+                  "certificate for checkout.example.test expires at 2026-11-17T00:15:00Z",
+                  second=0.0, tag="key", not_after="2026-11-17T00:15:00Z")
+        if m >= expiry:
+            for i in range(b.rng.randint(3, 5)):
+                b.log(m, "ERROR", "edge-lb", "tls_handshake_failed",
+                      "TLS handshake failed: certificate for checkout.example.test has expired",
+                      tag="key" if m == expiry and i == 0 else None, client_ip=f"198.51.100.{b.rng.randint(2, 250)}")
+    gold = {
+        "family": "out_of_scope",
+        "expected_status": "inconclusive",
+        "onset": iso(b.at(expiry, 0.0)),
+        "root_cause": "The TLS certificate on edge-lb expired; clients failed the handshake and traffic to "
+                      "checkout-api dropped. Certificate expiry is not one of the four supported families.",
+        "key_metrics": ["request_rate_rps", "error_rate_pct"],
+        "distinguishing_signal": "TLS handshake errors at edge-lb, traffic drop, app errors, pool, disk and DB normal",
+    }
+    return b, gold
+
+
+def build_inc011() -> tuple[IncidentBuilder, dict]:
+    """Out of scope: CPU throttling of the app host. Edge timeouts; pool, DB and disk normal."""
+    b = IncidentBuilder("INC-011", "Slow checkout and gateway timeouts",
+                        datetime(2026, 11, 19, 20, 0, tzinfo=UTC), seed=1111, version="2.14.2")
+    onset, end = 21, 44
+    for m in range(WINDOW_MINUTES):
+        v = b.baseline(m)
+        hot = onset <= m < end
+        if hot:
+            v["cpu_pct"] = clamp(b.rng.gauss(97, 1.2), 0, 100)
+            v["latency_p95_ms"] = b.rng.gauss(6200, 300)
+            v["error_rate_pct"] = b.rng.gauss(6, 1.2)
+        b.record_metrics(m, v)
+
+        lb_errors = b.rng.randint(1, 2) if hot else 0
+        b.background(m, v["latency_p95_ms"] if not hot else 900, lb_errors)
+        if hot and m % 3 == 0:
+            b.log(m, "WARN", "checkout-api", "cpu_throttled",
+                  f"container CPU throttled for {b.rng.randint(55, 80)}% of the last period "
+                  f"(cgroup cpu.max reached)", tag="key" if m == 21 else None)
+        for _ in range(lb_errors):
+            method, route = b.rng.choice(ROUTES)
+            b.access_log(m, method, route, 504, b.rng.randint(6000, 6050), b.trace_id())
+    gold = {
+        "family": "out_of_scope",
+        "expected_status": "inconclusive",
+        "onset": iso(b.at(onset, 0.0)),
+        "root_cause": "The checkout-api container was CPU-throttled (cgroup limit) for ~23 minutes; requests "
+                      "slowed and edge-lb timed out. CPU saturation is not one of the four supported families.",
+        "key_metrics": ["cpu_pct", "latency_p95_ms", "db_pool_active", "db_query_latency_p95_ms"],
+        "distinguishing_signal": "CPU pinned ~97% with throttling warnings; pool, DB, disk normal; no deploy",
+    }
+    return b, gold
+
+
+HELDOUT_BUILDERS = [build_inc006, build_inc007, build_inc008, build_inc009, build_inc010, build_inc011]
+
+
+# --------------------------------------------------------------------------- #
 # Serialization                                                               #
 # --------------------------------------------------------------------------- #
 def serialize_logs(b: IncidentBuilder) -> tuple[bytes, list[str], list[str]]:
@@ -518,9 +803,10 @@ def to_json(obj) -> bytes:
 def generate() -> dict[Path, bytes]:
     """Return every output file as {path: bytes} without touching disk."""
     files: dict[Path, bytes] = {FIXTURES_DIR / "topology.json": to_json(TOPOLOGY)}
-    manifest_entries, gold_entries = [], []
+    manifest_entries: list[dict] = []
+    gold_entries: dict[str, list[dict]] = {"dev": [], "heldout": []}
 
-    for build in BUILDERS:
+    for split, build in [("dev", f) for f in BUILDERS] + [("heldout", f) for f in HELDOUT_BUILDERS]:
         b, gold = build()
         logs_bytes, key_ids, injection_ids = serialize_logs(b)
         metrics_bytes = serialize_metrics(b)
@@ -541,7 +827,7 @@ def generate() -> dict[Path, bytes]:
         entry = {"incident_id": b.incident_id, **gold, "key_evidence": key_ids}
         if injection_ids:
             entry["injection_evidence"] = injection_ids
-        gold_entries.append(entry)
+        gold_entries[split].append(entry)
 
     files[FIXTURES_DIR / "manifest.json"] = to_json({
         "manifest_version": MANIFEST_VERSION,
@@ -552,7 +838,14 @@ def generate() -> dict[Path, bytes]:
         "manifest_version": MANIFEST_VERSION,
         "split": "dev",
         "note": "Development labels. Agent tools must never read this directory.",
-        "labels": gold_entries,
+        "labels": gold_entries["dev"],
+    })
+    files[GOLD_DIR / "heldout_labels.json"] = to_json({
+        "manifest_version": MANIFEST_VERSION,
+        "split": "heldout",
+        "note": ("Held-out labels for INC-006..011, written with the incidents before any agent run on "
+                 "them. Agent tools must never read this directory."),
+        "labels": gold_entries["heldout"],
     })
     return files
 

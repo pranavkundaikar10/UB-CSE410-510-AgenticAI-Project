@@ -54,7 +54,9 @@ def metrics(ranks: list[int | None]) -> dict[str, Any]:
 def symptom_queries() -> list[tuple[str, str]]:
     manifest = json.loads((REPO_ROOT / "fixtures" / "manifest.json").read_text())
     suite = json.loads((EVAL_DIR / "test_suite.json").read_text())["cases"]
-    queries = [(i["incident_id"], i["title"]) for i in manifest["incidents"]]
+    dev = {g["incident_id"] for g in json.loads((EVAL_DIR / "gold" / "dev_labels.json").read_text())["labels"]}
+    # Development incidents only: the Week 4 measurement; held-out incidents are not used here.
+    queries = [(i["incident_id"], i["title"]) for i in manifest["incidents"] if i["incident_id"] in dev]
     queries += [(c["incident_id"], c["question"]) for c in suite if c["kind"] == "diagnosis"]
     return queries
 

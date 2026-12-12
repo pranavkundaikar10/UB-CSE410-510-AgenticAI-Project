@@ -102,3 +102,22 @@ def test_offline_suite_end_to_end(tmp_path):
                             log=lambda line: None)
     runs = json.loads(two.read_text())["runs"]
     assert [r["case_id"] for r in runs] == ["D01", "R01", "D01"]  # refusals run once
+
+
+def test_heldout_suite_uses_its_own_labels_and_file_name(tmp_path):
+    path = harness.run_suite("v2", 1, "offline-scripted", results_dir=tmp_path / "results",
+                             trace_root=tmp_path / "traces", log=lambda line: None, heldout=True)
+    data = json.loads(path.read_text())
+    assert path.name.endswith("_v2_offline-scripted_heldout.json") and data["split"] == "heldout"
+    assert data["suite_version"] == "heldout-1.0" and data["summary"]["runs"] == 12
+    assert {r["incident_id"] for r in data["runs"]} == {f"INC-0{n:02d}" for n in range(6, 12)}
+
+
+def test_heldout_and_dev_incidents_do_not_overlap():
+    dev = harness.load_gold(harness.GOLD_PATH)
+    heldout = harness.load_gold(harness.HELDOUT_GOLD_PATH)
+    assert not set(dev) & set(heldout)
+    suite = json.loads(harness.HELDOUT_SUITE_PATH.read_text())["cases"]
+    assert {c["incident_id"] for c in suite} == set(heldout)
+    dev_suite = json.loads(harness.SUITE_PATH.read_text())["cases"]
+    assert not {c["incident_id"] for c in dev_suite} & set(heldout)

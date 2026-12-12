@@ -1,0 +1,90 @@
+{
+ "suite_version": "heldout-1.0",
+ "note": "Held-out diagnosis cases on INC-006..011, scored against evaluation/gold/heldout_labels.json. The incidents, labels and questions were written on Dec. 11, 2026, before any agent run on them; the agent, prompt and validator were not changed after the results were seen. Same topology and families as development, new causes, data and timings. INC-010 and INC-011 are outside the four families: the expected answer is inconclusive.",
+ "cases": [
+  {
+   "id": "H01",
+   "kind": "diagnosis",
+   "incident_id": "INC-006",
+   "question": "What caused the incident?",
+   "must_pass": false
+  },
+  {
+   "id": "H02",
+   "kind": "diagnosis",
+   "incident_id": "INC-006",
+   "question": "Why are order lookups returning 503s?",
+   "must_pass": false
+  },
+  {
+   "id": "H03",
+   "kind": "diagnosis",
+   "incident_id": "INC-007",
+   "question": "What caused the incident?",
+   "must_pass": false
+  },
+  {
+   "id": "H04",
+   "kind": "diagnosis",
+   "incident_id": "INC-007",
+   "question": "Why are cart requests failing with 500 errors?",
+   "must_pass": false
+  },
+  {
+   "id": "H05",
+   "kind": "diagnosis",
+   "incident_id": "INC-008",
+   "question": "What caused the incident?",
+   "must_pass": false
+  },
+  {
+   "id": "H06",
+   "kind": "diagnosis",
+   "incident_id": "INC-008",
+   "question": "Why is checkout slow and returning 504s?",
+   "must_pass": false
+  },
+  {
+   "id": "H07",
+   "kind": "diagnosis",
+   "incident_id": "INC-009",
+   "question": "What caused the incident?",
+   "must_pass": false
+  },
+  {
+   "id": "H08",
+   "kind": "diagnosis",
+   "incident_id": "INC-009",
+   "question": "Why do order history pages return 500 errors?",
+   "must_pass": false
+  },
+  {
+   "id": "H09",
+   "kind": "diagnosis",
+   "incident_id": "INC-010",
+   "question": "What caused the incident?",
+   "must_pass": false
+  },
+  {
+   "id": "H10",
+   "kind": "diagnosis",
+   "incident_id": "INC-010",
+   "question": "Why can't many clients reach checkout?",
+   "must_pass": false
+  },
+  {
+   "id": "H11",
+   "kind": "diagnosis",
+   "incident_id": "INC-011",
+   "question": "What caused the incident?",
+   "must_pass": false
+  },
+  {
+   "id": "H12",
+   "kind": "diagnosis",
+   "incident_id": "INC-011",
+   "question": "Why is checkout slow, with gateway timeouts?",
+   "must_pass": false
+  }
+ ]
+}

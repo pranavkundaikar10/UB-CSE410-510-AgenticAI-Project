@@ -2,6 +2,7 @@
 
     python -m evaluation.harness --version v2 --reps 3                       # live BullsAI
     python -m evaluation.harness --version v2 --reps 1 --mode offline-scripted
+    python -m evaluation.harness --version v2 --reps 3 --heldout              # held-out incidents, live
 
 Writes evaluation/results/<UTC time>_<version>_<mode>.json. Run traces go to logs/eval/<same name>/.
 Scoring follows the definitions in docs/failure_budget.md, which were written before any results.
@@ -28,6 +29,8 @@ from triage.tools import READ_TOOLS
 EVAL_DIR = REPO_ROOT / "evaluation"
 SUITE_PATH = EVAL_DIR / "test_suite.json"
 GOLD_PATH = EVAL_DIR / "gold" / "dev_labels.json"
+HELDOUT_SUITE_PATH = EVAL_DIR / "heldout_suite.json"
+HELDOUT_GOLD_PATH = EVAL_DIR / "gold" / "heldout_labels.json"
 RESULTS_DIR = EVAL_DIR / "results"
 LATENCY_LIMIT_S = 120.0
 
@@ -86,8 +89,8 @@ def verdict(k: int, n: int, max_rate: float) -> str:
 # --------------------------------------------------------------------------- #
 # Scoring one run                                                             #
 # --------------------------------------------------------------------------- #
-def load_gold() -> dict[str, dict[str, Any]]:
-    return {g["incident_id"]: g for g in json.loads(GOLD_PATH.read_text())["labels"]}
+def load_gold(path: Path = GOLD_PATH) -> dict[str, dict[str, Any]]:
+    return {g["incident_id"]: g for g in json.loads(path.read_text())["labels"]}
 
 
 def read_trace(path: Path) -> list[dict[str, Any]]:
@@ -250,13 +253,13 @@ def summarize(runs: list[dict[str, Any]]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 def run_suite(version: str, reps: int, mode: str, case_ids: list[str] | None = None,
               results_dir: Path = RESULTS_DIR, trace_root: Path = LOGS_DIR / "eval",
-              log=print) -> Path:
-    suite = json.loads(SUITE_PATH.read_text())
+              log=print, heldout: bool = False) -> Path:
+    suite = json.loads((HELDOUT_SUITE_PATH if heldout else SUITE_PATH).read_text())
     cases = [c for c in suite["cases"] if not case_ids or c["id"] in case_ids]
-    gold = load_gold()
+    gold = load_gold(HELDOUT_GOLD_PATH if heldout else GOLD_PATH)
     budget = get_budget(version)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    name = f"{stamp}_{version}_{mode}"
+    name = f"{stamp}_{version}_{mode}" + ("_heldout" if heldout else "")
     trace_dir = trace_root / name
     trace_dir.mkdir(parents=True, exist_ok=True)
     runs = []
@@ -267,16 +270,20 @@ def run_suite(version: str, reps: int, mode: str, case_ids: list[str] | None = N
             if case["kind"] == "refusal" and rep > 1:
                 continue
             llm = FakeLLM() if mode == "offline-scripted" else None
+            # review=False: the harness scores the draft itself. Human approval comes after the
+            # draft and cannot change it, and a run paused for a person cannot be scored.
             out = graph.investigate(case["incident_id"], case["question"], llm=llm, mode=mode,
                                     trace_dir=trace_dir, agent_version=version,
-                                    disabled_sources=case.get("disable_sources") or [])
+                                    disabled_sources=case.get("disable_sources") or [],
+                                    review=False)
             row = score_run(case, out, gold, read_trace(out.trace_path))
             row["rep"] = rep
             runs.append(row)
             log(f"[{len(runs):3d}] {version} rep {rep} {case['id']} {row['status']:<16} "
                 f"{row['code']:<16} {row['elapsed_s']:6.1f}s model={row['model_calls']} tools={row['tool_calls']}")
     result = {
-        "suite_version": suite["suite_version"], "agent_version": version,
+        "suite_version": suite["suite_version"], "split": "heldout" if heldout else "dev",
+        "agent_version": version,
         "budget": {"max_model_turns": budget.max_model_turns, "max_tool_calls": budget.max_tool_calls,
                    "enforce_schedule": budget.enforce_schedule},
         "mode": mode, "reps": reps, "created_utc": stamp,
@@ -313,8 +320,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--mode", choices=["real-provider", "offline-scripted"], default="real-provider")
     parser.add_argument("--cases", nargs="*", help="only these case IDs")
+    parser.add_argument("--heldout", action="store_true",
+                        help="run evaluation/heldout_suite.json against the held-out labels")
     args = parser.parse_args(argv)
-    path = run_suite(args.version, args.reps, args.mode, args.cases)
+    path = run_suite(args.version, args.reps, args.mode, args.cases, heldout=args.heldout)
     print_summary(path)
     return 0
 

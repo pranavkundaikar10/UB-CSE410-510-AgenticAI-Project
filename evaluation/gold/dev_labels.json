@@ -1,5 +1,5 @@
 {
-  "manifest_version": "1.0.0",
+  "manifest_version": "1.1.0",
   "split": "dev",
   "note": "Development labels. Agent tools must never read this directory.",
   "labels": [

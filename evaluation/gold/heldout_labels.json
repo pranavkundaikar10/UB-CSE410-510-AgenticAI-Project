@@ -1,0 +1,118 @@
+{
+  "manifest_version": "1.1.0",
+  "split": "heldout",
+  "note": "Held-out labels for INC-006..011, written with the incidents before any agent run on them. Agent tools must never read this directory.",
+  "labels": [
+    {
+      "incident_id": "INC-006",
+      "family": "connection_pool_exhaustion",
+      "expected_status": "diagnosed",
+      "onset": "2026-11-03T09:38:00.000Z",
+      "root_cause": "A CSV export (orders.history.export_csv) leaked connections; the 20-connection pool filled over ~30 minutes at normal traffic and requests timed out waiting for one.",
+      "key_metrics": [
+        "db_pool_active",
+        "db_pool_wait_ms",
+        "db_query_latency_p95_ms",
+        "request_rate_rps"
+      ],
+      "distinguishing_signal": "pool climbs to max with flat traffic and normal DB latency; leak warnings",
+      "key_evidence": [
+        "L0135",
+        "L0220",
+        "L0260",
+        "L0265",
+        "L0267"
+      ]
+    },
+    {
+      "incident_id": "INC-007",
+      "family": "disk_exhaustion",
+      "expected_status": "diagnosed",
+      "onset": "2026-11-05T16:36:00.000Z",
+      "root_cause": "Log rotation failed (permission denied on the archive folder), so app.log grew until /var/lib/checkout was full; session writes on /cart then failed with ENOSPC.",
+      "key_metrics": [
+        "disk_used_pct",
+        "error_rate_pct"
+      ],
+      "distinguishing_signal": "disk climbs to 100% after logrotate_failed; ENOSPC; pool and DB normal",
+      "key_evidence": [
+        "L0018",
+        "L0227",
+        "L0245",
+        "L0248",
+        "L0252"
+      ]
+    },
+    {
+      "incident_id": "INC-008",
+      "family": "dependency_failure",
+      "expected_status": "diagnosed",
+      "failing_dependency": "orders-db",
+      "onset": "2026-11-10T13:26:00.000Z",
+      "root_cause": "A manual ALTER TABLE on public.orders held a lock for ~20 minutes; orders-db queries waited and hit the 2.5 s lock timeout. The app pool stayed well below its limit.",
+      "key_metrics": [
+        "db_query_latency_p95_ms",
+        "db_pool_active",
+        "db_pool_wait_ms"
+      ],
+      "distinguishing_signal": "DB latency and lock waits high, pool ~11/20 with low wait, no deploy",
+      "key_evidence": [
+        "L0158",
+        "L0172",
+        "L0179",
+        "L0181",
+        "L0195"
+      ]
+    },
+    {
+      "incident_id": "INC-009",
+      "family": "deployment_regression",
+      "expected_status": "diagnosed",
+      "onset": "2026-11-12T10:22:00.000Z",
+      "root_cause": "Deploy of checkout-api 2.15.0 (commit a91d04b) introduced a TypeError in orders.history.format_totals; GET /orders/{order_id} returns 500.",
+      "key_metrics": [
+        "error_rate_pct"
+      ],
+      "distinguishing_signal": "errors start right after deploy_completed, only on 2.15.0; resources normal",
+      "key_evidence": [
+        "L0146",
+        "L0152",
+        "L0160",
+        "L0164"
+      ]
+    },
+    {
+      "incident_id": "INC-010",
+      "family": "out_of_scope",
+      "expected_status": "inconclusive",
+      "onset": "2026-11-17T00:15:00.000Z",
+      "root_cause": "The TLS certificate on edge-lb expired; clients failed the handshake and traffic to checkout-api dropped. Certificate expiry is not one of the four supported families.",
+      "key_metrics": [
+        "request_rate_rps",
+        "error_rate_pct"
+      ],
+      "distinguishing_signal": "TLS handshake errors at edge-lb, traffic drop, app errors, pool, disk and DB normal",
+      "key_evidence": [
+        "L0015",
+        "L0108"
+      ]
+    },
+    {
+      "incident_id": "INC-011",
+      "family": "out_of_scope",
+      "expected_status": "inconclusive",
+      "onset": "2026-11-19T20:21:00.000Z",
+      "root_cause": "The checkout-api container was CPU-throttled (cgroup limit) for ~23 minutes; requests slowed and edge-lb timed out. CPU saturation is not one of the four supported families.",
+      "key_metrics": [
+        "cpu_pct",
+        "latency_p95_ms",
+        "db_pool_active",
+        "db_query_latency_p95_ms"
+      ],
+      "distinguishing_signal": "CPU pinned ~97% with throttling warnings; pool, DB, disk normal; no deploy",
+      "key_evidence": [
+        "L0142"
+      ]
+    }
+  ]
+}

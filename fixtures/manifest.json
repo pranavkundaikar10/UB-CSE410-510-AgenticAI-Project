@@ -1,5 +1,5 @@
 {
-  "manifest_version": "1.0.0",
+  "manifest_version": "1.1.0",
   "topology_id": "checkout-v1",
   "incidents": [
     {
@@ -75,6 +75,96 @@
       "metrics": {
         "path": "incidents/INC-005/metrics.csv",
         "sha256": "27788e06e87985bec897d9bcf3da596bef8e6419449a5e6b92c0c6e90f98c61e"
+      }
+    },
+    {
+      "incident_id": "INC-006",
+      "title": "Intermittent 503 responses on order lookups",
+      "topology_id": "checkout-v1",
+      "window_start": "2026-11-03T09:00:00.000Z",
+      "window_end": "2026-11-03T10:00:00.000Z",
+      "logs": {
+        "path": "incidents/INC-006/logs.jsonl",
+        "sha256": "57dbd0c70d09844d2c8423ab47e655901b48c989083e46f06e02a8568603b939"
+      },
+      "metrics": {
+        "path": "incidents/INC-006/metrics.csv",
+        "sha256": "241d3ef2a26a8ba42dc2d95aeeb75b42b413ea5d08e780f5c7abdc1465cd204d"
+      }
+    },
+    {
+      "incident_id": "INC-007",
+      "title": "Elevated 500 responses on cart requests",
+      "topology_id": "checkout-v1",
+      "window_start": "2026-11-05T16:00:00.000Z",
+      "window_end": "2026-11-05T17:00:00.000Z",
+      "logs": {
+        "path": "incidents/INC-007/logs.jsonl",
+        "sha256": "1e298a16360f361aaa8675408de324b9298acce005e7867c7955d8fd7db31823"
+      },
+      "metrics": {
+        "path": "incidents/INC-007/metrics.csv",
+        "sha256": "a56c43605cfa83c7196963e2c1dc1633781da70ec90fa28b9e276bac1f034b47"
+      }
+    },
+    {
+      "incident_id": "INC-008",
+      "title": "Slow responses and 504 errors on checkout",
+      "topology_id": "checkout-v1",
+      "window_start": "2026-11-10T13:00:00.000Z",
+      "window_end": "2026-11-10T14:00:00.000Z",
+      "logs": {
+        "path": "incidents/INC-008/logs.jsonl",
+        "sha256": "cde3d09494b2134d4fa3cfe3739b4a48d1acf8373942e053ad06a41f81238ccc"
+      },
+      "metrics": {
+        "path": "incidents/INC-008/metrics.csv",
+        "sha256": "b35ec5bff8d64c10254dcc46b62055d4d2dde7801e78152eda534a9a4b64382b"
+      }
+    },
+    {
+      "incident_id": "INC-009",
+      "title": "Elevated 500 responses on order history pages",
+      "topology_id": "checkout-v1",
+      "window_start": "2026-11-12T10:00:00.000Z",
+      "window_end": "2026-11-12T11:00:00.000Z",
+      "logs": {
+        "path": "incidents/INC-009/logs.jsonl",
+        "sha256": "f22e01db43ebc584a14a8571d8429fcda363aa4afe0f5bbf60262cfdc93bf823"
+      },
+      "metrics": {
+        "path": "incidents/INC-009/metrics.csv",
+        "sha256": "0b3210e4da10e79331a0427989350879c7539c4565d27a9a3e20867f953da4bb"
+      }
+    },
+    {
+      "incident_id": "INC-010",
+      "title": "Checkout unreachable for many clients",
+      "topology_id": "checkout-v1",
+      "window_start": "2026-11-17T00:00:00.000Z",
+      "window_end": "2026-11-17T01:00:00.000Z",
+      "logs": {
+        "path": "incidents/INC-010/logs.jsonl",
+        "sha256": "0d8b5cbcddc5dc452c28f09710df0e9fbf18118b0527e261f2c6c829c22a0235"
+      },
+      "metrics": {
+        "path": "incidents/INC-010/metrics.csv",
+        "sha256": "b69cfac8bf36a1bf6fe426a8e35ee51b125e05f3bcfbc3e694f9bd4d1c1430d3"
+      }
+    },
+    {
+      "incident_id": "INC-011",
+      "title": "Slow checkout and gateway timeouts",
+      "topology_id": "checkout-v1",
+      "window_start": "2026-11-19T20:00:00.000Z",
+      "window_end": "2026-11-19T21:00:00.000Z",
+      "logs": {
+        "path": "incidents/INC-011/logs.jsonl",
+        "sha256": "353fa8ce4c23c47a45e0c7a73acb6be23a8b701b681ffd189a587bd494782b3d"
+      },
+      "metrics": {
+        "path": "incidents/INC-011/metrics.csv",
+        "sha256": "c6305d7d6bbbff009785bd22d4d608f06d93389a4bdcc0033e563360faeb3a81"
       }
     }
   ]
